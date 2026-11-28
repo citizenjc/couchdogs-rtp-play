@@ -27,18 +27,28 @@ const STREAM_HOSTS = new Set(['streaming-live.rtp.pt', 'streaming-vod.rtp.pt']);
 let win = null;
 
 function allowed(url) {
-    let host;
+    let parsed;
     try {
-        host = new URL(url).hostname;
+        parsed = new URL(url);
     } catch {
         return false;
     }
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname;
     return host === 'rtp.pt' || host.endsWith('.rtp.pt');
 }
 
 async function fetchText(url) {
-    if (!allowed(url)) throw new Error('couchdogs: refusing a URL outside rtp.pt');
-    const response = await net.fetch(url, { headers: HEADERS, cache: 'no-store' });
+    if (!allowed(url)) throw new Error('couchdogs: refusing a URL outside https://rtp.pt');
+    // A stalled connection must fail, not leave "Loading channels…" forever:
+    // the screen would then have nothing focusable to leave it with. A
+    // redirect takes the fetch somewhere this function did not vet.
+    const response = await net.fetch(url, {
+        headers: HEADERS,
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000)
+    });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     return response.text();
 }
