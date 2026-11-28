@@ -8,7 +8,9 @@
 
 const { app, BrowserWindow, ipcMain, session, net } = require('electron');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
+const APP_FILE = pathToFileURL(path.join(__dirname, '..', 'app', 'index.html')).href;
 const ORIGIN = 'https://www.rtp.pt';
 const USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 ' +
     '(KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36';
@@ -102,7 +104,22 @@ function createWindow() {
 
     win.setMenuBarVisibility(false);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    win.loadFile(path.join(__dirname, '..', 'app', 'index.html'));
+    // The only page this window may show is the app's own file. Anything else
+    // would be a mouse page with no focus ring and no way back on a controller.
+    win.webContents.on('will-navigate', (event, url) => {
+        if (url !== APP_FILE) event.preventDefault();
+    });
+    win.webContents.on('will-redirect', (event) => {
+        event.preventDefault();
+    });
+    win.loadURL(APP_FILE);
+}
+
+// Only the app's own page may ask the main process for a fetch. A page that
+// somehow replaced it must not inherit rtp.pt access.
+function fromApp(event) {
+    const frame = event.senderFrame;
+    return !!frame && frame.url === APP_FILE;
 }
 
 app.whenReady().then(() => {
@@ -115,7 +132,10 @@ app.whenReady().then(() => {
     session.defaultSession.webRequest.onHeadersReceived(
         { urls: RTP_URLS }, addCors);
 
-    ipcMain.handle('rtp:get', (_event, url) => fetchText(url));
+    ipcMain.handle('rtp:get', (event, url) => {
+        if (!fromApp(event)) throw new Error('couchdogs: refusing IPC from a foreign frame');
+        return fetchText(url);
+    });
 
     createWindow();
 
