@@ -20,6 +20,8 @@ const HEADERS = {
     'Referer': ORIGIN + '/play/direto'
 };
 
+const RTP_URLS = ['*://rtp.pt/*', '*://*.rtp.pt/*'];
+
 let win = null;
 
 function allowed(url) {
@@ -82,9 +84,9 @@ app.whenReady().then(() => {
         callback(false);
     });
     session.defaultSession.webRequest.onBeforeSendHeaders(
-        { urls: ['*://*.rtp.pt/*'] }, addBrowserHeaders);
+        { urls: RTP_URLS }, addBrowserHeaders);
     session.defaultSession.webRequest.onHeadersReceived(
-        { urls: ['*://*.rtp.pt/*'] }, addCors);
+        { urls: RTP_URLS }, addCors);
 
     ipcMain.handle('rtp:get', (_event, url) => fetchText(url));
     ipcMain.handle('rtp:open-website', () => {
