@@ -83,6 +83,20 @@
         return src;
     }
 
+    // A stream the app will hand to the player: https and RTP's own hosts,
+    // because the parser reads a page that could one day point elsewhere.
+    function isStreamUrl(url) {
+        var parsed;
+        try {
+            parsed = new URL(url);
+        } catch (error) {
+            return false;
+        }
+        if (parsed.protocol !== 'https:') return false;
+        var host = parsed.hostname;
+        return host === 'rtp.pt' || host.endsWith('.rtp.pt');
+    }
+
     function firstMatch(text, re) {
         var m = re.exec(text || '');
         return m ? decodeEntities(m[1]) : '';
@@ -179,8 +193,9 @@
             var fields = text.match(/\bhls\s*:\s*"([^"]+)"/g) || [];
             if (fields.length) hls = /"([^"]+)"/.exec(fields[fields.length - 1])[1];
         }
+        var streamUrl = hls ? hls.replace(/\\\//g, '/') : '';
         return {
-            hls: hls ? hls.replace(/\\\//g, '/') : '',
+            hls: isStreamUrl(streamUrl) ? streamUrl : '',
             drm: /\bdrm\s*:\s*true/.test(text)
         };
     }
@@ -318,6 +333,7 @@
         stripTags: stripTags,
         escapeHtml: escapeHtml,
         absoluteUrl: absoluteUrl,
+        isStreamUrl: isStreamUrl,
         keyForPath: keyForPath,
         parseChannels: parseChannels,
         parseStream: parseStream,

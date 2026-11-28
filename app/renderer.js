@@ -504,12 +504,16 @@
 
     function resolveStream(channel) {
         var legacy = RTP.legacyUrl(channel.key);
-        if (legacy) return healthyLegacy(legacy).then(function (ok) { return ok ? legacy : null; });
+        if (legacy) {
+            return healthyLegacy(legacy).then(function (ok) {
+                return ok && RTP.isStreamUrl(legacy) ? legacy : null;
+            });
+        }
         return bridge.get(RTP.channelUrl(channel)).then(function (html) {
             var stream = RTP.parseStream(html);
             // The site's RTP1/RTP2 HLS is FairPlay; their DASH is Widevine.
             // This app does not do DRM, so it does not offer them here.
-            if (stream.drm || !stream.hls) return null;
+            if (stream.drm || !stream.hls || !RTP.isStreamUrl(stream.hls)) return null;
             return stream.hls;
         });
     }
@@ -524,6 +528,13 @@
     }
 
     function playUrl(url, token) {
+        // Last line of defence: the player never loads a host RTP's page did
+        // not own, even if a future parser path missed the check.
+        if (!RTP.isStreamUrl(url)) {
+            showMessage('The stream host changed');
+            messageHints();
+            return;
+        }
         var video = els.video;
         if (window.Hls && window.Hls.isSupported()) {
             var hls = new window.Hls({

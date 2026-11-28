@@ -22,9 +22,6 @@ const HEADERS = {
 };
 
 const RTP_URLS = ['*://rtp.pt/*', '*://*.rtp.pt/*'];
-// The stream hosts answer 204 to a request carrying a foreign Referer. The
-// site's own player sends its page as the Referer, so the app does the same.
-const STREAM_HOSTS = new Set(['streaming-live.rtp.pt', 'streaming-vod.rtp.pt']);
 
 let win = null;
 
@@ -73,13 +70,16 @@ function addCors(details, callback) {
     callback({ responseHeaders: headers });
 }
 
+// RTP's stream hosts answer 204 to a request with a foreign Referer but play
+// with its own page as the Referer. Requests from the app's file page carry
+// none (the page fetches text through net.fetch, which sets HEADERS itself),
+// so filling in the missing one covers the page, the guide and every HLS
+// segment without a host list to keep in step with RTP.
 function addBrowserHeaders(details, callback) {
     const headers = Object.assign({}, details.requestHeaders);
     setHeader(headers, 'User-Agent', USER_AGENT);
-    let host = '';
-    try { host = new URL(details.url).hostname; } catch { /* keep the request as it is */ }
     const hasReferer = Object.keys(headers).some((key) => key.toLowerCase() === 'referer');
-    if (STREAM_HOSTS.has(host) || !hasReferer) {
+    if (!hasReferer) {
         setHeader(headers, 'Referer', ORIGIN + '/play/direto');
     }
     callback({ requestHeaders: headers });

@@ -86,6 +86,22 @@ test('the last hls_url wins when a page has decoys', () => {
     assert.equal(stream.drm, false);
 });
 
+test('stream URLs must be https on rtp.pt', () => {
+    assert.equal(RTP.isStreamUrl('https://streaming-live.rtp.pt/x.m3u8'), true);
+    assert.equal(RTP.isStreamUrl('https://www.rtp.pt/x'), true);
+    assert.equal(RTP.isStreamUrl('https://rtp.pt/x'), true);
+    assert.equal(RTP.isStreamUrl('http://streaming-live.rtp.pt/x.m3u8'), false);
+    assert.equal(RTP.isStreamUrl('https://evil.example/x.m3u8'), false);
+    assert.equal(RTP.isStreamUrl('https://rtp.pt.evil.example/x'), false);
+    assert.equal(RTP.isStreamUrl('not a url'), false);
+});
+
+test('parseStream drops an hls URL that is not https rtp.pt', () => {
+    for (const url of ['https://evil.example/x.m3u8', 'http://streaming-live.rtp.pt/x.m3u8']) {
+        assert.equal(RTP.parseStream(`let hls_url = "${url}";`).hls, '');
+    }
+});
+
 test('the guide JSON sorts its day parts and links each end to the next start', () => {
     const guide = RTP.parseEpg(fixture('epg-rtp1.json'));
     assert.equal(guide.name, 'RTP1');
