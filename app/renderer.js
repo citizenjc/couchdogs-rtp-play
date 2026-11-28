@@ -657,8 +657,8 @@
     function jumpToNumber(digit) {
         var n = Number(digit);
         if (!n) return;
-        var index = n - 1;
-        if (index >= 0 && index < state.channels.length) openChannel(index);
+        var index = RTP.channelIndexByNumber(state.channels, n);
+        if (index >= 0) openChannel(index);
     }
 
     // ----- input -------------------------------------------------------------

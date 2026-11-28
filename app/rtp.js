@@ -260,6 +260,15 @@
         return Object.prototype.hasOwnProperty.call(LEGACY, key) ? LEGACY[key] : null;
     }
 
+    // The player's number keys mean the number printed on the tile, which is
+    // 101+ for radio; that is not the channel's position in the array.
+    function channelIndexByNumber(channels, number) {
+        for (var i = 0; i < (channels || []).length; i++) {
+            if (channels[i].number === number) return i;
+        }
+        return -1;
+    }
+
     function channelUrl(channel) {
         if (!channel) return '';
         return ORIGIN + (channel.path || ('/play/direto/' + channel.key));
@@ -342,6 +351,7 @@
         epgId: epgId,
         hasGuide: hasGuide,
         legacyUrl: legacyUrl,
+        channelIndexByNumber: channelIndexByNumber,
         channelUrl: channelUrl,
         datePath: datePath,
         epgUrl: epgUrl,

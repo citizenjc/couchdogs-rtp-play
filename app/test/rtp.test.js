@@ -171,6 +171,17 @@ test('the legacy clear feeds are behind one function', () => {
     assert.equal(RTP.legacyUrl('rtpnoticias'), null);
 });
 
+test('a channel number finds its printed number, not its array position', () => {
+    const channels = [
+        { key: 'rtp1', number: 1 },
+        { key: 'rtp2', number: 2 },
+        { key: 'antena1', number: 101 }
+    ];
+    assert.equal(RTP.channelIndexByNumber(channels, 2), 1);
+    assert.equal(RTP.channelIndexByNumber(channels, 101), 2);
+    assert.equal(RTP.channelIndexByNumber(channels, 9), -1);
+});
+
 test('channelUrl keeps the path the page advertised', () => {
     assert.equal(
         RTP.channelUrl({ key: 'zigzag-tv', path: '/play/zigzag/direto/tv' }),
