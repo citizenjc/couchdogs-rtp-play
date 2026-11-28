@@ -29,8 +29,7 @@
                     if (!r.ok) throw new Error('demo: HTTP ' + r.status);
                     return r.text();
                 });
-            },
-            openWebsite: function () { window.location.href = 'https://www.rtp.pt/play/'; }
+            }
         };
     }
 
@@ -43,8 +42,7 @@
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 return r.text();
             });
-        },
-        openWebsite: function () { window.location.href = 'https://www.rtp.pt/play/'; }
+        }
     });
 
     var state = {
@@ -190,7 +188,6 @@
     function activate(node) {
         if (!node) return;
         if (node.dataset.nav) { showScreen(node.dataset.nav); return; }
-        if (node.dataset.action === 'website') { openWebsite(); return; }
         if (node.dataset.action === 'retry') { boot(); return; }
         if (node.dataset.day !== undefined) { setGuideDay(Number(node.dataset.day)); return; }
         if (node.dataset.guideKey) { playChannelByKey(node.dataset.guideKey); return; }
@@ -264,9 +261,6 @@
         els.view.innerHTML =
             '<h2 class="group">TV</h2><div class="grid">' + tv.map(tileHtml).join('') + '</div>' +
             (radio.length ? '<h2 class="group">Radio</h2><div class="grid">' + radio.map(tileHtml).join('') + '</div>' : '') +
-            '<h2 class="group">More</h2><div class="grid">' +
-            actionTile('website', 'Open RTP Play website', 'Loads www.rtp.pt/play in this window') +
-            '</div>' +
             '<p class="about">Unofficial app for RTP Play\'s live channels; not made or endorsed by RTP.</p>';
 
         var keep = state.playerChannel && els.view.querySelector('[data-key="' + cssEscape(state.playerChannel.key) + '"]');
@@ -280,10 +274,9 @@
         liveHints();
         els.view.innerHTML =
             '<h2 class="group">RTP Play</h2>' +
-            '<p class="note">The channel list did not answer. Check the network, then try again, or open the official site in this window.</p>' +
+            '<p class="note">The channel list did not answer. Check the network, then try again.</p>' +
             '<div class="grid">' +
             actionTile('retry', 'Try again', 'Fetch the live channel list once more') +
-            actionTile('website', 'Open RTP Play website', 'Loads www.rtp.pt/play in this window') +
             '</div>' +
             '<p class="about">Unofficial app for RTP Play\'s live channels; not made or endorsed by RTP.</p>';
         setFocus(els.view.querySelector('[data-action="retry"]'), false);
@@ -604,7 +597,6 @@
 
     function playerAction(action) {
         if (action === 'retry') { openChannel(state.channelIndex); return; }
-        if (action === 'website') { openWebsite(); return; }
         if (action === 'back') { leavePlayer(); return; }
     }
 
@@ -631,11 +623,6 @@
         if (!n) return;
         var index = n - 1;
         if (index >= 0 && index < state.channels.length) openChannel(index);
-    }
-
-    function openWebsite() {
-        els.view.innerHTML = '<p class="note">Opening the RTP Play website…</p>';
-        bridge.openWebsite();
     }
 
     // ----- input -------------------------------------------------------------

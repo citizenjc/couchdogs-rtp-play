@@ -81,8 +81,8 @@ The risk is RTP's website, not the player. The parsers are deliberately small
 and covered by fixtures saved from the live pages (see
 `app/test/fixtures/SOURCES.md` for the date and URL of each). If the site
 changes, fix `app/rtp.js`, add a fresh fixture and run `npm test`. If a source
-disappears entirely, the app shows a useful message and the "Open RTP Play
-website" item loads the official site in the same window.
+disappears entirely, the app says so on the screen that needed it and offers
+"Try again"; it never sends the household to a page the controller cannot use.
 
 ## Releasing for the store
 

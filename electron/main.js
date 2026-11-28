@@ -1,10 +1,9 @@
 // Couchdogs RTP Play: the Electron main process.
 //
-// The window only ever loads the app's own index.html, except when the
-// household picks "Open RTP Play website", which loads the official site in
-// the same window. RTP's pages send no CORS headers, so page and guide fetches
-// go through net.fetch here, and the session adds CORS headers to RTP's own
-// responses for hls.js. Nothing is proxied and no content is rewritten.
+// The window only ever loads the app's own index.html. RTP's pages send no
+// CORS headers, so page and guide fetches go through net.fetch here, and the
+// session adds CORS headers to RTP's own responses for hls.js. Nothing is
+// proxied and no content is rewritten.
 'use strict';
 
 const { app, BrowserWindow, ipcMain, session, net } = require('electron');
@@ -107,9 +106,6 @@ app.whenReady().then(() => {
         { urls: RTP_URLS }, addCors);
 
     ipcMain.handle('rtp:get', (_event, url) => fetchText(url));
-    ipcMain.handle('rtp:open-website', () => {
-        if (win) win.loadURL(ORIGIN + '/play/');
-    });
 
     createWindow();
 
