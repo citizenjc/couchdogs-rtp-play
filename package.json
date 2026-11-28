@@ -1,0 +1,13 @@
+{
+  "name": "couchdogs-rtp-play",
+  "productName": "RTP Play",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Unofficial controller-first app for RTP Play's live channels and guide.",
+  "license": "MIT",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test app/test/*.test.js"
+  }
+}

@@ -1,0 +1,103 @@
+// Couchdogs RTP Play: the Electron main process.
+//
+// The window only ever loads the app's own index.html, except when the
+// household picks "Open RTP Play website", which loads the official site in
+// the same window. RTP's pages send no CORS headers, so page and guide fetches
+// go through net.fetch here, and the session adds CORS headers to RTP's own
+// responses for hls.js. Nothing is proxied and no content is rewritten.
+'use strict';
+
+const { app, BrowserWindow, ipcMain, session, net } = require('electron');
+const path = require('node:path');
+
+const ORIGIN = 'https://www.rtp.pt';
+const USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 ' +
+    '(KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36';
+const HEADERS = {
+    'User-Agent': USER_AGENT,
+    'Accept': 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'pt-PT,pt;q=0.9,en;q=0.7',
+    'Referer': ORIGIN + '/play/direto'
+};
+
+let win = null;
+
+function allowed(url) {
+    let host;
+    try {
+        host = new URL(url).hostname;
+    } catch {
+        return false;
+    }
+    return host === 'rtp.pt' || host.endsWith('.rtp.pt');
+}
+
+async function fetchText(url) {
+    if (!allowed(url)) throw new Error('couchdogs: refusing a URL outside rtp.pt');
+    const response = await net.fetch(url, { headers: HEADERS, cache: 'no-store' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return response.text();
+}
+
+function addCors(details, callback) {
+    const headers = Object.assign({}, details.responseHeaders);
+    headers['Access-Control-Allow-Origin'] = ['*'];
+    headers['Access-Control-Allow-Methods'] = ['GET, HEAD, OPTIONS'];
+    headers['Access-Control-Allow-Headers'] = ['*'];
+    callback({ responseHeaders: headers });
+}
+
+function addBrowserHeaders(details, callback) {
+    const headers = Object.assign({}, details.requestHeaders);
+    headers['User-Agent'] = USER_AGENT;
+    if (!headers.Referer) headers.Referer = ORIGIN + '/play/direto';
+    callback({ requestHeaders: headers });
+}
+
+function createWindow() {
+    win = new BrowserWindow({
+        width: 1920,
+        height: 1080,
+        fullscreen: true,
+        autoHideMenuBar: true,
+        backgroundColor: '#121318',
+        title: 'RTP Play',
+        webPreferences: {
+            preload: path.join(__dirname, 'preload.js'),
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+            backgroundThrottling: false
+        }
+    });
+
+    win.setMenuBarVisibility(false);
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.loadFile(path.join(__dirname, '..', 'app', 'index.html'));
+}
+
+app.whenReady().then(() => {
+    session.defaultSession.setUserAgent(USER_AGENT);
+    session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
+        callback(false);
+    });
+    session.defaultSession.webRequest.onBeforeSendHeaders(
+        { urls: ['*://*.rtp.pt/*'] }, addBrowserHeaders);
+    session.defaultSession.webRequest.onHeadersReceived(
+        { urls: ['*://*.rtp.pt/*'] }, addCors);
+
+    ipcMain.handle('rtp:get', (_event, url) => fetchText(url));
+    ipcMain.handle('rtp:open-website', () => {
+        if (win) win.loadURL(ORIGIN + '/play/');
+    });
+
+    createWindow();
+
+    app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+});
+
+app.on('window-all-closed', () => {
+    app.quit();
+});
