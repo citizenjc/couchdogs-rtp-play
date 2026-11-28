@@ -44,23 +44,32 @@ async function fetchText(url) {
     return response.text();
 }
 
+// Header names arrive in whatever case the sender used. Replace every variant
+// so the request never carries both a foreign Referer and ours.
+function setHeader(headers, name, value) {
+    const lower = name.toLowerCase();
+    for (const key of Object.keys(headers)) {
+        if (key.toLowerCase() === lower) delete headers[key];
+    }
+    headers[name] = value;
+}
+
 function addCors(details, callback) {
     const headers = Object.assign({}, details.responseHeaders);
-    headers['Access-Control-Allow-Origin'] = ['*'];
-    headers['Access-Control-Allow-Methods'] = ['GET, HEAD, OPTIONS'];
-    headers['Access-Control-Allow-Headers'] = ['*'];
+    setHeader(headers, 'Access-Control-Allow-Origin', ['*']);
+    setHeader(headers, 'Access-Control-Allow-Methods', ['GET, HEAD, OPTIONS']);
+    setHeader(headers, 'Access-Control-Allow-Headers', ['*']);
     callback({ responseHeaders: headers });
 }
 
 function addBrowserHeaders(details, callback) {
     const headers = Object.assign({}, details.requestHeaders);
-    headers['User-Agent'] = USER_AGENT;
+    setHeader(headers, 'User-Agent', USER_AGENT);
     let host = '';
     try { host = new URL(details.url).hostname; } catch { /* keep the request as it is */ }
-    if (STREAM_HOSTS.has(host)) {
-        headers.Referer = ORIGIN + '/play/direto';
-    } else if (!headers.Referer) {
-        headers.Referer = ORIGIN + '/play/direto';
+    const hasReferer = Object.keys(headers).some((key) => key.toLowerCase() === 'referer');
+    if (STREAM_HOSTS.has(host) || !hasReferer) {
+        setHeader(headers, 'Referer', ORIGIN + '/play/direto');
     }
     callback({ requestHeaders: headers });
 }
