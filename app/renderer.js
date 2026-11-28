@@ -269,18 +269,27 @@
         hydrateLiveGuides();
     }
 
-    function renderOffline() {
+    function renderProblem(text) {
         state.screen = 'live';
         setNav('live');
         liveHints();
         els.view.innerHTML =
             '<h2 class="group">RTP Play</h2>' +
-            '<p class="note">The channel list did not answer. Check the network, then try again.</p>' +
+            '<p class="note">' + escapeHtml(text) + '</p>' +
             '<div class="grid">' +
             actionTile('retry', 'Try again', 'Fetch the live channel list once more') +
             '</div>' +
             '<p class="about">Unofficial app for RTP Play\'s live channels; not made or endorsed by RTP.</p>';
         setFocus(els.view.querySelector('[data-action="retry"]'), false);
+    }
+
+    function renderOffline() {
+        renderProblem('The channel list did not answer. Check the network, then try again.');
+    }
+
+    function renderChanged() {
+        renderProblem('RTP Play\'s page changed, so its channel list could not be read. ' +
+            'The app needs an update; try again in case the page loaded only partly.');
     }
 
     function todayKey() {
@@ -759,7 +768,10 @@
         els.view.innerHTML = '<p class="note">Loading channels…</p>';
         bridge.get(RTP.ORIGIN + '/play/direto').then(function (html) {
             var channels = RTP.parseChannels(html);
-            if (!channels.length) throw new Error('no channels in the live page');
+            // An answer with no channels is a changed page, not a network
+            // failure: saying "check the network" would send the household
+            // after the wrong problem.
+            if (!channels.length) { renderChanged(); return; }
             state.channels = channels;
             state.todayKey = todayKey();
             renderLive();

@@ -43,6 +43,12 @@ test('the channel list ignores a block without a play link', () => {
     assert.deepEqual(RTP.parseChannels(html), []);
 });
 
+test('a changed live page parses to no channels instead of throwing', () => {
+    // boot() reads zero channels as "RTP changed the page", not as a network
+    // failure; the parser must keep that signal distinct.
+    assert.deepEqual(RTP.parseChannels('<main><h1>RTP Play</h1><p>A new layout</p></main>'), []);
+});
+
 test('HTML escaping covers text and attribute delimiters', () => {
     assert.equal(RTP.escapeHtml('a"b\'c<d>&'), 'a&quot;b&#39;c&lt;d&gt;&amp;');
     assert.equal(RTP.escapeHtml(null), '');
