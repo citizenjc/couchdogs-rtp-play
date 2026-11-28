@@ -1,0 +1,342 @@
+{
+ "_info": {
+  "name": "RTP1",
+  "skin": "rtp-1",
+  "logoUrl": "https://cdn-images.rtp.pt/common/img/channels/logos/color/horizontal/rtp1_2026.png?f=png",
+  "epgUrl": "https://www.rtp.pt/rtp1/",
+  "timeZone": "lis"
+ },
+ "result": {
+  "morning": [
+   {
+    "date": "2026-11-28 06:00:00",
+    "id": "41356",
+    "name": "Cadetes",
+    "series": "1",
+    "description": "Eles são cinco amigos cadetes em formação numa academia espacial e vão aprender ao mesmo tempo que brincam em conjunto!",
+    "symbols": [
+     {
+      "symbol_id": "19",
+      "symbol_description": "HD"
+     },
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "16",
+      "symbol_description": "16:9"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p41356/e2",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/41356_63547_14409.jpg?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/41356_63547_14409.jpg?w=384&h=216"
+     }
+    ]
+   },
+   {
+    "date": "2026-11-28 06:11:00",
+    "id": "41356",
+    "name": "Cadetes",
+    "series": "1",
+    "description": "Eles são cinco amigos cadetes em formação numa academia espacial e vão aprender ao mesmo tempo que brincam em conjunto!",
+    "symbols": [
+     {
+      "symbol_id": "19",
+      "symbol_description": "HD"
+     },
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "16",
+      "symbol_description": "16:9"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p41356/e3",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/41356_63547_14409.jpg?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/41356_63547_14409.jpg?w=384&h=216"
+     }
+    ]
+   }
+  ],
+  "afternoon": [
+   {
+    "date": "2026-11-28 14:15:00",
+    "id": "48911",
+    "name": "Ouvir Quem Vê",
+    "series": "",
+    "description": "A opinião dos telespetadores conta",
+    "symbols": [
+     {
+      "symbol_id": "05",
+      "symbol_description": "Teletexto"
+     },
+     {
+      "symbol_id": "19",
+      "symbol_description": "HD"
+     },
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p48911/e8",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/a20/48802_79160_94135.jpg?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/a20/48802_79160_94135.jpg?w=384&h=216"
+     }
+    ],
+    "watch_again_url": "https://www.rtp.pt/play/p16608/e970726/ouvir-quem-ve",
+    "indicators": [
+     "watch-again"
+    ]
+   },
+   {
+    "date": "2026-11-28 14:55:00",
+    "id": "49447",
+    "name": "Estrelas ao Sábado",
+    "series": "5",
+    "description": "O maior concurso de música popular portuguesa está de volta!",
+    "symbols": [
+     {
+      "symbol_id": "21",
+      "symbol_description": "Direto"
+     },
+     {
+      "symbol_id": "19",
+      "symbol_description": "HD"
+     },
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p49447/e10",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/43789_68440_87407.png?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/43789_68440_87407.png?w=384&h=216"
+     }
+    ],
+    "watch_again_url": "https://www.rtp.pt/play/p17165/e970829/estrelas-ao-sabado",
+    "indicators": [
+     "watch-again"
+    ]
+   }
+  ],
+  "evening": [
+   {
+    "date": "2026-11-28 21:16:00",
+    "id": "49608",
+    "name": "Masterchef Portugal",
+    "series": "7",
+    "description": "A cozinha mais famosa de Portugal volta a abrir portas",
+    "symbols": [
+     {
+      "symbol_id": "05",
+      "symbol_description": "Teletexto"
+     },
+     {
+      "symbol_id": "19",
+      "symbol_description": "HD"
+     },
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p49608/e6",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/a17/49608_80923_49591.jpg?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/a17/49608_80923_49591.jpg?w=384&h=216"
+     }
+    ],
+    "watch_again_url": "https://www.rtp.pt/play/p17323/e970770/masterchef-portugal",
+    "current": true,
+    "liveUrl": "http://www.rtp.pt/play/direto/rtp1",
+    "indicators": [
+     "watch-again",
+     "current"
+    ]
+   },
+   {
+    "date": "2026-11-29 00:00:00",
+    "id": "47968",
+    "name": "Alguém Tem de o Fazer",
+    "series": "2",
+    "description": "José Pedro Vasconcelos embarca numa viagem ao universo das profissões, das mais banais às mais insólitas",
+    "symbols": [
+     {
+      "symbol_id": "05",
+      "symbol_description": "Teletexto"
+     },
+     {
+      "symbol_id": "19",
+      "symbol_description": "HD"
+     },
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "16",
+      "symbol_description": "16:9"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p47968/e5",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/45424_71958_73602.jpg?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/45424_71958_73602.jpg?w=384&h=216"
+     }
+    ]
+   }
+  ]
+ }
+}

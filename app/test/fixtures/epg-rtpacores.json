@@ -1,0 +1,335 @@
+{
+ "_info": {
+  "name": "RTP A&ccedil;ores",
+  "skin": "rtp-acores",
+  "logoUrl": "https://cdn-images.rtp.pt/common/img/channels/logos/color/horizontal/rtpacores_2026.png?f=png",
+  "epgUrl": "https://acores.rtp.pt/programacao/",
+  "timeZone": "lis"
+ },
+ "result": {
+  "morning": [
+   {
+    "date": "2026-11-28 07:30:00",
+    "id": "35219",
+    "name": "Zig Zag",
+    "series": "21",
+    "description": "O Gabi e a Filó são grandes amigos e vão viver muitas situações engraçadas!",
+    "symbols": [
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "16",
+      "symbol_description": "16:9"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p35219/e120",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/32697_40381_4899.png?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/32697_40381_4899.png?w=384&h=216"
+     }
+    ]
+   },
+   {
+    "date": "2026-11-28 07:44:00",
+    "id": "35219",
+    "name": "Zig Zag",
+    "series": "21",
+    "description": "O Gabi e a Filó são grandes amigos e vão viver muitas situações engraçadas!",
+    "symbols": [
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "16",
+      "symbol_description": "16:9"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p35219/e121",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/32697_40381_4899.png?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/32697_40381_4899.png?w=384&h=216"
+     }
+    ]
+   }
+  ],
+  "afternoon": [
+   {
+    "date": "2026-11-28 16:00:00",
+    "id": "48541",
+    "name": "Notícias do Atlântico Açores",
+    "series": "",
+    "description": "",
+    "symbols": [
+     {
+      "symbol_id": "19",
+      "symbol_description": "HD"
+     },
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "16",
+      "symbol_description": "16:9"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p48541",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/a18/48541_79103_58996.jpg?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/a18/48541_79103_58996.jpg?w=384&h=216"
+     }
+    ],
+    "watch_again_url": "https://www.rtp.pt/play/p16180/e970855/noticias-do-atlantico-acores",
+    "indicators": [
+     "watch-again"
+    ]
+   },
+   {
+    "date": "2026-11-28 16:30:00",
+    "id": "48191",
+    "name": "Atlântida Madeira",
+    "series": "",
+    "description": "Talkshow quinzenal que leva a saudade à comunidade emigrante espalhada pelo mundo ",
+    "symbols": [
+     {
+      "symbol_id": "19",
+      "symbol_description": "HD"
+     },
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "16",
+      "symbol_description": "16:9"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p48191/e24",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/41702_64198_3852.jpg?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/41702_64198_3852.jpg?w=384&h=216"
+     }
+    ],
+    "watch_again_url": "https://www.rtp.pt/play/p16171/e970897/atlantida-madeira",
+    "indicators": [
+     "watch-again"
+    ]
+   }
+  ],
+  "evening": [
+   {
+    "date": "2026-11-28 20:00:00",
+    "id": "48546",
+    "name": "Telejornal Açores",
+    "series": "",
+    "description": "",
+    "symbols": [
+     {
+      "symbol_id": "21",
+      "symbol_description": "Direto"
+     },
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "15",
+      "symbol_description": "L&iacute;ngua Gestual"
+     },
+     {
+      "symbol_id": "16",
+      "symbol_description": "16:9"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p48546",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/a08/48546_79102_36934.png?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/a08/48546_79102_36934.png?w=384&h=216"
+     }
+    ],
+    "watch_again_url": "https://www.rtp.pt/play/p16191/e970884/telejornal-acores",
+    "indicators": [
+     "watch-again"
+    ]
+   },
+   {
+    "date": "2026-11-28 20:38:00",
+    "id": "49584",
+    "name": "Conversas e Controvérsias",
+    "series": "",
+    "description": "",
+    "symbols": [
+     {
+      "symbol_id": "19",
+      "symbol_description": "HD"
+     },
+     {
+      "symbol_id": "01",
+      "symbol_description": "Todos"
+     },
+     {
+      "symbol_id": "16",
+      "symbol_description": "16:9"
+     },
+     {
+      "symbol_id": "17",
+      "symbol_description": "4:3"
+     },
+     {
+      "symbol_id": "18",
+      "symbol_description": "RTP Play"
+     }
+    ],
+    "url": "https://www.rtp.pt/programa/tv/p49584/e9",
+    "episode": {
+     "number": "",
+     "title": "",
+     "sinopse": ""
+    },
+    "rights": {
+     "program_name": "",
+     "rule": ""
+    },
+    "image": [
+     {
+      "width": "160",
+      "height": "65",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/a20/49584_80542_97937.png?w=160"
+     },
+     {
+      "width": "384",
+      "height": "216",
+      "src": "https://cdn-images.rtp.pt/EPG/imagens/a20/49584_80542_97937.png?w=384&h=216"
+     }
+    ],
+    "watch_again_url": "https://www.rtp.pt/play/p17271/e970722/conversas-e-controversias",
+    "indicators": [
+     "watch-again"
+    ]
+   }
+  ]
+ }
+}
