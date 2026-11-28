@@ -207,8 +207,11 @@ main::-webkit-scrollbar { display: none; }
     padding: 1.4vh 2vh;
     border-radius: 1.2vh;
     background: var(--tile);
+    outline: .5vh solid transparent;
+    transition: outline-color .12s, transform .12s;
 }
 .prow.current { outline: .3vh solid var(--focus); }
+.prow.focus { outline-color: var(--focus); transform: scale(1.01); }
 .prow .ptime { color: var(--dim); font: 700 2vh Quicksand, system-ui, sans-serif; }
 .prow.current .ptime { color: var(--focus); }
 .prow .pname { font: 700 2.2vh Quicksand, system-ui, sans-serif; }

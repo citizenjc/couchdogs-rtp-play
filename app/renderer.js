@@ -375,7 +375,7 @@
 
     function selectGuideChannel(key) {
         state.guideKey = key;
-        Array.prototype.forEach.call(els.view.querySelectorAll('[data-guide-key]'), function (row) {
+        Array.prototype.forEach.call(els.view.querySelectorAll('.chan[data-guide-key]'), function (row) {
             row.classList.toggle('sel', row.dataset.guideKey === key);
         });
         loadGuidePanel();
@@ -412,10 +412,21 @@
         return pending;
     }
 
+    // The programme list can outgrow the screen, so its rows take focus too:
+    // the arrows then scroll it like the channel rail, and B still leaves.
+    function recoverGuideFocus(panel, hadFocus) {
+        if (!hadFocus) return;
+        var target = panel.querySelector('.prow.current') ||
+            panel.querySelector('[data-focus]') ||
+            els.view.querySelector('.chan.sel') || firstFocus();
+        setFocus(target);
+    }
+
     function loadGuidePanel() {
         var token = ++state.guideToken;
         var panel = document.getElementById('programmes');
         if (!panel || !state.guideKey) return;
+        var hadFocus = !!(state.focused && panel.contains(state.focused));
         var key = state.guideKey;
         panel.innerHTML = '<p class="note">Loading guide…</p>';
 
@@ -423,11 +434,13 @@
             if (token !== state.guideToken) return;
             if (!guide.programmes.length) {
                 panel.innerHTML = '<p class="note">No programmes for this day.</p>';
+                recoverGuideFocus(panel, hadFocus);
                 return;
             }
             var next = RTP.nowNext(guide.programmes, new Date());
             panel.innerHTML = guide.programmes.map(function (programme) {
-                return '<div class="prow' + (programme === next.now ? ' current' : '') + '">' +
+                return '<div class="prow' + (programme === next.now ? ' current' : '') +
+                    '" data-focus data-guide-key="' + escapeHtml(key) + '" role="button">' +
                     '<div class="ptime">' + escapeHtml(rangeText(programme)) + '</div>' +
                     '<div><div class="pname">' + escapeHtml(programme.name) + '</div>' +
                     (programme.description
@@ -438,9 +451,11 @@
             if (current) {
                 try { current.scrollIntoView({ block: 'center' }); } catch (e) { /* old engine */ }
             }
+            recoverGuideFocus(panel, hadFocus);
         }).catch(function () {
             if (token !== state.guideToken) return;
             panel.innerHTML = '<p class="note">The guide is not available right now.</p>';
+            recoverGuideFocus(panel, hadFocus);
         });
     }
 
