@@ -481,7 +481,6 @@
         playerHints();
         hideMessage();
         setOverlay(true);
-        renderPlayerOverlay();
         stopPlayback();
         clearFocus();
 
@@ -576,6 +575,7 @@
     function setOverlay(show) {
         state.overlay = !!show;
         els.poverlay.classList.toggle('show', state.overlay);
+        if (state.overlay && state.screen === 'player') renderPlayerOverlay();
     }
 
     function renderPlayerOverlay() {
