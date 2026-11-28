@@ -66,9 +66,11 @@ what it returns. The app reads:
 | RTP1/RTP2 | `smil:rtp1HD.smil` and `smil:rtp2.smil` | The site's own RTP1/RTP2 HLS is FairPlay and the DASH is Widevine. These older clear renditions still answer; they are undocumented, so the app health-checks the master playlist and shows "This channel is not available right now" instead of a blank player. |
 
 Requests carry a normal Chrome user agent and `Referer: https://www.rtp.pt/play/direto`.
-The stream hosts answer 204 without a browser user agent. The live HLS URLs
-carry a short-lived `tk` token, so the app fetches the channel page each time it
-starts a stream rather than caching a stream URL.
+The stream hosts answer 204 without a browser user agent, and also when the
+Referer is a foreign origin: a request from a local page with its own Referer
+was refused, while the same request with RTP's page as the Referer played. The
+live HLS URLs carry a short-lived `tk` token, so the app fetches the channel
+page each time it starts a stream rather than caching a stream URL.
 
 The app never bundles channels, logos, guide data or keys. It fetches once per
 screen and caches the guide for the session; it does not poll.

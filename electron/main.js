@@ -21,6 +21,9 @@ const HEADERS = {
 };
 
 const RTP_URLS = ['*://rtp.pt/*', '*://*.rtp.pt/*'];
+// The stream hosts answer 204 to a request carrying a foreign Referer. The
+// site's own player sends its page as the Referer, so the app does the same.
+const STREAM_HOSTS = new Set(['streaming-live.rtp.pt', 'streaming-vod.rtp.pt']);
 
 let win = null;
 
@@ -52,7 +55,13 @@ function addCors(details, callback) {
 function addBrowserHeaders(details, callback) {
     const headers = Object.assign({}, details.requestHeaders);
     headers['User-Agent'] = USER_AGENT;
-    if (!headers.Referer) headers.Referer = ORIGIN + '/play/direto';
+    let host = '';
+    try { host = new URL(details.url).hostname; } catch { /* keep the request as it is */ }
+    if (STREAM_HOSTS.has(host)) {
+        headers.Referer = ORIGIN + '/play/direto';
+    } else if (!headers.Referer) {
+        headers.Referer = ORIGIN + '/play/direto';
+    }
     callback({ requestHeaders: headers });
 }
 
