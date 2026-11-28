@@ -4,7 +4,12 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('rtp', {
-    get: (url) => ipcRenderer.invoke('rtp:get', url),
-    openWebsite: () => ipcRenderer.invoke('rtp:open-website')
-});
+// Only our own file gets the bridge. The same window can load the official
+// RTP Play site as a fallback, and a remote page must not reach the main
+// process through this preload.
+if (window.location.protocol === 'file:') {
+    contextBridge.exposeInMainWorld('rtp', {
+        get: (url) => ipcRenderer.invoke('rtp:get', url),
+        openWebsite: () => ipcRenderer.invoke('rtp:open-website')
+    });
+}
