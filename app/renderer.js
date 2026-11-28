@@ -4,6 +4,7 @@
 
 (function () {
     var RTP = window.RTP;
+    var escapeHtml = RTP.escapeHtml;
 
     // A browser preview with the saved fixtures: /app/?demo=1. Electron always
     // has window.rtp, so this cannot be reached in the real app.
@@ -77,14 +78,14 @@
         pmessage: document.getElementById('pmessage')
     };
 
-    function escapeHtml(value) {
-        return String(value == null ? '' : value)
-            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
-
-    function cssEscape(value) {
-        return String(value).replace(/["\\]/g, '\\$&');
+    // Keys come from an entity-decoded href, so never build a selector out of
+    // one: compare the dataset value the DOM actually holds instead.
+    function findByData(selector, name, value) {
+        var nodes = els.view.querySelectorAll(selector);
+        for (var i = 0; i < nodes.length; i++) {
+            if (nodes[i].dataset[name] === value) return nodes[i];
+        }
+        return null;
     }
 
     function clockText(date) {
@@ -230,7 +231,7 @@
 
     function tileHtml(channel) {
         var nextDefault = RTP.hasGuide(channel.key) ? 'Guide…' : (channel.kind === 'radio' ? 'Live radio' : 'Live');
-        return '<div class="tile" data-focus data-key="' + cssEscape(channel.key) + '" role="button">' +
+        return '<div class="tile" data-focus data-key="' + escapeHtml(channel.key) + '" role="button">' +
             '<span class="num">' + channel.number + '</span>' +
             '<div class="logo">' + (channel.logo
                 ? '<img src="' + escapeHtml(channel.logo) + '" alt="">' : '') + '</div>' +
@@ -263,7 +264,7 @@
             (radio.length ? '<h2 class="group">Radio</h2><div class="grid">' + radio.map(tileHtml).join('') + '</div>' : '') +
             '<p class="about">Unofficial app for RTP Play\'s live channels; not made or endorsed by RTP.</p>';
 
-        var keep = state.playerChannel && els.view.querySelector('[data-key="' + cssEscape(state.playerChannel.key) + '"]');
+        var keep = state.playerChannel && findByData('[data-key]', 'key', state.playerChannel.key);
         setFocus(keep || els.view.querySelector('[data-key]') || firstFocus(), false);
         hydrateLiveGuides();
     }
@@ -309,7 +310,7 @@
     }
 
     function updateTile(key, guide) {
-        var tile = els.view.querySelector('[data-key="' + cssEscape(key) + '"]');
+        var tile = findByData('[data-key]', 'key', key);
         if (!tile) return;
         var next = RTP.nowNext(guide.programmes, new Date());
         var nowLine = tile.querySelector('[data-now]');
@@ -334,7 +335,7 @@
 
     function chanRow(channel) {
         return '<div class="chan' + (channel.key === state.guideKey ? ' sel' : '') +
-            '" data-focus data-guide-key="' + cssEscape(channel.key) + '" role="button">' +
+            '" data-focus data-guide-key="' + escapeHtml(channel.key) + '" role="button">' +
             (channel.logo ? '<img src="' + escapeHtml(channel.logo) + '" alt="">' : '') +
             '<span class="cname">' + escapeHtml(channel.name) + '</span>' +
             '<span class="cnum">' + channel.number + '</span></div>';
@@ -368,7 +369,7 @@
             '<div class="programmes" id="programmes"><p class="note">Loading guide…</p></div></div>' +
             '<p class="about">Guide from RTP\'s own EPG. Channels without a guide play from Live.</p>';
 
-        var row = els.view.querySelector('[data-guide-key="' + cssEscape(state.guideKey) + '"]');
+        var row = findByData('.chan[data-guide-key]', 'guideKey', state.guideKey);
         setFocus(row || firstFocus(), false);
         loadGuidePanel();
     }

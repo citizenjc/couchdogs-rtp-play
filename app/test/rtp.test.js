@@ -43,6 +43,22 @@ test('the channel list ignores a block without a play link', () => {
     assert.deepEqual(RTP.parseChannels(html), []);
 });
 
+test('HTML escaping covers text and attribute delimiters', () => {
+    assert.equal(RTP.escapeHtml('a"b\'c<d>&'), 'a&quot;b&#39;c&lt;d&gt;&amp;');
+    assert.equal(RTP.escapeHtml(null), '');
+});
+
+test('an entity-encoded href can put a quote in a key, so keys are escaped', () => {
+    const html = `<span id="tv-1" class="channel-on-air">
+        <a title="Show" href="/play/direto/rtp1&quot; onmouseover=&quot;x">
+          <img class="ev-logo" alt="Logo RTP1" src="//cdn.example/one.png">
+          <h4 class="ev-title-epg">Show</h4>
+        </a></span>`;
+    const [channel] = RTP.parseChannels(html);
+    assert.equal(channel.key, 'rtp1" onmouseover="x');
+    assert.equal(RTP.escapeHtml(channel.key), 'rtp1&quot; onmouseover=&quot;x');
+});
+
 test('Zig Zag paths become stable keys', () => {
     assert.equal(RTP.keyForPath('/play/zigzag/direto/tv'), 'zigzag-tv');
     assert.equal(RTP.keyForPath('/play/zigzag/direto/radio'), 'zigzag-radio');

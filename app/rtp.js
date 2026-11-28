@@ -68,6 +68,14 @@
         return decodeEntities(String(value || '').replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
     }
 
+    // For both text and attribute values: the channel keys come from an
+    // entity-decoded href, so a quote in one must never close an attribute.
+    function escapeHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     function absoluteUrl(src) {
         if (!src) return '';
         if (src.indexOf('//') === 0) return 'https:' + src;
@@ -308,6 +316,7 @@
         LEGACY: LEGACY,
         decodeEntities: decodeEntities,
         stripTags: stripTags,
+        escapeHtml: escapeHtml,
         absoluteUrl: absoluteUrl,
         keyForPath: keyForPath,
         parseChannels: parseChannels,
