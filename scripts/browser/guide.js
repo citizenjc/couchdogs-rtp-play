@@ -171,7 +171,7 @@ const routes = require('./routes.js');
     for (let i = 0; i < 30; i++) {
         const m = 6 * 60 + i * 20;
         day.push({ date: '2026-11-28 ' + String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + ':00',
-            name: i === 12 ? 'Bom Dia Portugal Fim de Semana' : 'Programa ' + i, description: 'd', symbols: [], url: '' });
+            name: i === 12 ? 'Bom Dia Portugal Fim de Semana' : 'Programa ' + i, description: 'Uma descrição longa o bastante para ocupar duas linhas no painel dos programas, como as da RTP. '.repeat(2), symbols: [], url: '' });
     }
     const long = JSON.stringify({ _info: { name: 'RTP1' }, result: { morning: day.slice(0, 10), afternoon: day.slice(10, 20), evening: day.slice(20) } });
     for (const size of [[1920, 1080], [3840, 2160]]) {
@@ -193,6 +193,20 @@ const routes = require('./routes.js');
         });
         r.ok(view.onTab && /Bom Dia Portugal/.test(view.text), tag + 'the Guia opened from the tab, focus still on the tab, on air is Bom Dia Portugal');
         r.ok(view.top >= 0 && view.bottom >= 0 && view.top <= view.height / 3 + view.rowH, tag + 'the on-air row is in the top third of the list (' + view.top.toFixed(0) + 'px of ' + view.height.toFixed(0) + ')');
+        // Tab -> Down (the rail) -> Right: lands on the on-air row.
+        await p2.keyboard.press('ArrowDown');
+        await p2.keyboard.press('ArrowRight');
+        await p2.waitForTimeout(200);
+        const landed = await p2.evaluate(() => (document.querySelector('.focus') || { textContent: '' }).textContent);
+        r.ok(/Bom Dia Portugal/.test(landed), tag + 'rail -> Right lands on the on-air row (' + landed.slice(0, 40) + ')');
+        // A row the viewer chose in this list is the one it returns to.
+        await p2.keyboard.press('ArrowDown');
+        await p2.keyboard.press('ArrowDown');
+        await p2.keyboard.press('ArrowLeft');
+        await p2.keyboard.press('ArrowRight');
+        await p2.waitForTimeout(200);
+        const again = await p2.evaluate(() => (document.querySelector('.focus') || { textContent: '' }).textContent);
+        r.ok(/Programa 14/.test(again), tag + 'and back from the rail returns to the row chosen (' + again.slice(0, 30) + ')');
         await p2.context().close();
     }
     await browser.close();

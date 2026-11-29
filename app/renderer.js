@@ -214,6 +214,9 @@
         var peers = list.filter(function (item) { return regionOf(item) === region; });
         var index = peers.indexOf(state.focused);
         if (index >= 0) state.focusMemory[region] = index;
+        if (state.screen === 'guide' && region === 'programmes') {
+            state.guideRowMemory = { key: state.guideKey, day: state.guideDay, node: state.focused.dataset.guideProgramme };
+        }
         if (scroll !== false && state.focused.dataset.day !== undefined) {
             showDayChip(Number(state.focused.dataset.day), false);
         } else if (scroll !== false) {
@@ -289,6 +292,20 @@
 
     function landingIn(current, members, direction) {
         var region = regionOf(members[0]);
+        if (state.screen === 'guide' && region === 'programmes') {
+            // Into a channel's programme list: the row the viewer last had in
+            // this very list, else the one on air, else the first. Never the
+            // row beside the rail item, nor a position remembered from
+            // another channel or day.
+            var memory = state.guideRowMemory;
+            if (memory && memory.key === state.guideKey && memory.day === state.guideDay) {
+                var remembered = members.filter(function (node) {
+                    return node.dataset.guideProgramme === memory.node;
+                })[0];
+                if (remembered) return remembered;
+            }
+            return members.filter(function (node) { return node.classList.contains('current'); })[0] || members[0];
+        }
         var remembered = state.focusMemory[region];
         if (remembered != null && members[remembered]) return members[remembered];
         var from = current.getBoundingClientRect();
