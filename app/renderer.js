@@ -70,6 +70,9 @@
         guideKey: null,
         guideDay: 0,
         guideToken: 0,
+        guideProgrammes: [],
+        guideDetail: null,
+        guideFocusIndex: null,
         channelIndex: 0,
         playerChannel: null,
         playerToken: 0,
@@ -343,6 +346,7 @@
         if (node.dataset.action === 'odretryprogramme') { openProgramme(state.od.programmeKey); return; }
         if (node.dataset.action === 'odback') { cancelOndemandWait(); renderOndemand(); return; }
         if (node.dataset.action === 'odbacklive') { cancelOndemandWait(); renderLive(); return; }
+        if (node.dataset.action === 'guidedetailback') { closeGuideDetails(); return; }
         if (node.dataset.odcat !== undefined) { selectOdCategory(node.dataset.odcat); return; }
         if (node.dataset.odletter !== undefined) { selectOdLetter(node.dataset.odletter); return; }
         if (node.dataset.odseason !== undefined) {
@@ -354,6 +358,10 @@
         if (node.dataset.odprogramme) { openProgramme(node.dataset.odprogramme); return; }
         if (node.dataset.odeepisode) { playEpisode(node.dataset.odeepisode); return; }
         if (node.dataset.day !== undefined) { setGuideDay(Number(node.dataset.day)); return; }
+        if (node.dataset.guideProgramme !== undefined) {
+            activateGuideProgramme(Number(node.dataset.guideProgramme));
+            return;
+        }
         if (node.dataset.guideKey) { playChannelByKey(node.dataset.guideKey); return; }
         if (node.dataset.key) { playChannelByKey(node.dataset.key); return; }
         if (node.dataset.paction) { playerAction(node.dataset.paction); return; }
@@ -401,7 +409,7 @@
     }
 
     function guideHints() {
-        setHints([['A / Enter', T('hint.watch')], ['← →', T('hint.day')], ['↑ ↓', T('hint.channel')], ['LB / RB', T('hint.page')], ['B / Esc', T('hint.live')]]);
+        setHints([['A / Enter', T('hint.guideOpen')], ['← →', T('hint.day')], ['↑ ↓', T('hint.channel')], ['LB / RB', T('hint.page')], ['B / Esc', T('hint.live')]]);
     }
 
     function playerHints() {
@@ -600,6 +608,7 @@
 
     function selectGuideChannel(key) {
         state.guideKey = key;
+        state.guideFocusIndex = null;
         Array.prototype.forEach.call(els.view.querySelectorAll('.chan[data-guide-key]'), function (row) {
             row.classList.toggle('sel', row.dataset.guideKey === key);
         });
@@ -608,6 +617,7 @@
 
     function setGuideDay(offset) {
         state.guideDay = offset;
+        state.guideFocusIndex = null;
         Array.prototype.forEach.call(els.view.querySelectorAll('[data-day]'), function (chip) {
             chip.classList.toggle('sel', Number(chip.dataset.day) === offset);
         });
@@ -647,38 +657,100 @@
         setFocus(target);
     }
 
+    function guideProgrammeIsNow(programme) {
+        if (programme.current) return true;
+        var next = RTP.nowNext(state.guideProgrammes, new Date());
+        return programme === next.now;
+    }
+
+    function activateGuideProgramme(index) {
+        var programme = state.guideProgrammes[index];
+        if (!programme) return;
+        if (guideProgrammeIsNow(programme)) {
+            state.guideFocusIndex = index;
+            playChannelByKey(state.guideKey);
+            return;
+        }
+        showGuideDetails(programme, index);
+    }
+
+    function showGuideDetails(programme, index) {
+        state.guideDetail = { programme: programme, index: index };
+        var panel = document.getElementById('programmes');
+        if (!panel) return;
+        panel.innerHTML =
+            '<div class="gdetail">' +
+            '<h3>' + escapeHtml(T('guide.details')) + '</h3>' +
+            '<div class="gtime">' + escapeHtml(rangeText(programme)) + '</div>' +
+            '<div class="gname">' + escapeHtml(programme.name) + '</div>' +
+            (programme.description
+                ? '<p class="gdesc">' + escapeHtml(programme.description) + '</p>' : '') +
+            '</div>' +
+            '<div class="grid"><div class="tile action" data-focus data-region="guideDetail"' +
+            ' data-action="guidedetailback" role="button"><div class="cname">' +
+            escapeHtml(T('action.back')) + '</div></div></div>';
+        setFocus(panel.querySelector('[data-action="guidedetailback"]'), false);
+    }
+
+    function closeGuideDetails() {
+        var index = state.guideDetail ? state.guideDetail.index : null;
+        state.guideDetail = null;
+        state.guideFocusIndex = index;
+        loadGuidePanel();
+    }
+
     function loadGuidePanel() {
         var token = ++state.guideToken;
         var panel = document.getElementById('programmes');
         if (!panel || !state.guideKey) return;
         var hadFocus = !!(state.focused && panel.contains(state.focused));
         var key = state.guideKey;
+        state.guideDetail = null;
         panel.innerHTML = '<p class="note">' + escapeHtml(T('loading.guide')) + '</p>';
 
         loadGuide(key, state.guideDay).then(function (guide) {
             if (token !== state.guideToken) return;
+            state.guideProgrammes = guide.programmes;
             if (!guide.programmes.length) {
                 panel.innerHTML = '<p class="note">' + escapeHtml(T('error.guideEmpty')) + '</p>';
                 recoverGuideFocus(panel, hadFocus);
                 return;
             }
+            if (state.guideDay === 0) {
+                state.liveEpg.set(key, { dateKey: todayKey(), guide: guide });
+            }
             var next = RTP.nowNext(guide.programmes, new Date());
-            panel.innerHTML = guide.programmes.map(function (programme) {
-                return '<div class="prow' + (programme === next.now ? ' current' : '') +
-                    '" data-focus data-region="programmes" data-guide-key="' + escapeHtml(key) + '" role="button">' +
+            panel.innerHTML = guide.programmes.map(function (programme, index) {
+                var current = programme === next.now || !!programme.current;
+                return '<div class="prow' + (current ? ' current' : '') +
+                    '" data-focus data-region="programmes" data-guide-key="' + escapeHtml(key) +
+                    '" data-guide-programme="' + index + '"' +
+                    (current ? ' data-guide-current="1"' : '') + ' role="button">' +
                     '<div class="ptime">' + escapeHtml(rangeText(programme)) + '</div>' +
                     '<div><div class="pname">' + escapeHtml(programme.name) + '</div>' +
                     (programme.description
                         ? '<div class="pdesc">' + escapeHtml(programme.description) + '</div>' : '') +
                     '</div></div>';
             }).join('');
-            var current = panel.querySelector('.prow.current');
-            if (current) {
-                try { current.scrollIntoView({ block: 'center' }); } catch (e) { /* old engine */ }
+            var focusIndex = state.guideFocusIndex;
+            state.guideFocusIndex = null;
+            if (focusIndex != null) {
+                var rows = panel.querySelectorAll('.prow');
+                if (rows[focusIndex]) {
+                    setFocus(rows[focusIndex]);
+                } else {
+                    recoverGuideFocus(panel, hadFocus);
+                }
+            } else {
+                var current = panel.querySelector('.prow.current');
+                if (current) {
+                    try { current.scrollIntoView({ block: 'center' }); } catch (e) { /* old engine */ }
+                }
+                recoverGuideFocus(panel, hadFocus);
             }
-            recoverGuideFocus(panel, hadFocus);
         }).catch(function () {
             if (token !== state.guideToken) return;
+            state.guideProgrammes = [];
             panel.innerHTML = '<p class="note">' + escapeHtml(T('error.guideNow')) + '</p>';
             recoverGuideFocus(panel, hadFocus);
         });
@@ -1539,6 +1611,7 @@
 
     function back() {
         if (state.screen === 'player') { leavePlayer(); return; }
+        if (state.screen === 'guide' && state.guideDetail) { closeGuideDetails(); return; }
         if (state.screen === 'programme') { cancelOndemandWait(); renderOndemand(); return; }
         if (state.screen === 'ondemand') { cancelOndemandWait(); renderLive(); return; }
         if (state.screen === 'guide') { renderLive(); return; }

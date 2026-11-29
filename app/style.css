@@ -447,3 +447,21 @@ main::-webkit-scrollbar { display: none; }
     z-index: 9;
 }
 #toast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+
+/* A future Guide programme opens its details instead of starting playback. */
+.gdetail {
+    padding: 2.2vh 2.4vh;
+    border-radius: 1.2vh;
+    background: var(--tile);
+    outline: .5vh solid transparent;
+    outline-offset: -.6vh;
+}
+.gdetail h3 {
+    margin: 0 0 1.2vh;
+    color: var(--dim);
+    font: 700 2.2vh Quicksand, system-ui, sans-serif;
+}
+.gdetail .gtime { color: var(--focus); font: 700 2vh Quicksand, system-ui, sans-serif; }
+.gdetail .gname { margin-top: .6vh; font: 700 3vh/1.2 Quicksand, system-ui, sans-serif; }
+.gdetail .gdesc { margin: 1.4vh 0 0; color: var(--dim); font-size: 2vh; }
+.gdetail + .grid { margin-top: 2vh; padding-bottom: 4vh; }

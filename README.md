@@ -41,7 +41,9 @@ fall back to the nearest region above or below.
 The Guide follows that model directly: days across the top, channels down the
 left, and the selected channel's programmes on the right. Up and Down move
 inside the rail or the programme list, Left and Right cross between them, and
-moving to a channel row loads its programmes for that day.
+moving to a channel row loads its programmes for that day. A on a channel row
+or a now-airing programme opens that channel; A on a future programme opens
+its details, and B returns to the row.
 
 Every move scrolls the focused item fully into view with about one row of
 context around it. LB/RB, or PageUp/PageDown, move about one screen in the

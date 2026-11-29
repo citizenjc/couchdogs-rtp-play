@@ -16,6 +16,7 @@
         'group.radio': 'Rádio',
 
         'hint.watch': 'Ver',
+        'hint.guideOpen': 'Ver / detalhes',
         'hint.move': 'Mover',
         'hint.back': 'Voltar',
         'hint.guide': 'Guia',
