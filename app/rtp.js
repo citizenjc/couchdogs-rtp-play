@@ -80,6 +80,40 @@
         return decodeEntities(String(value || '').replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
     }
 
+    // The element that starts at startIndex, cut at its matching close tag.
+    // Used to keep "program-info-detail" from reaching into later page chrome.
+    function elementBlock(text, startIndex, tag) {
+        var re = new RegExp('<!--[\\s\\S]*?-->|<' + tag + '\\b|</' + tag + '\\s*>', 'gi');
+        var openEnd = text.indexOf('>', startIndex);
+        if (openEnd < 0) return '';
+        re.lastIndex = openEnd + 1;
+        var depth = 1;
+        var m;
+        while ((m = re.exec(text))) {
+            if (m[0].indexOf('<!--') === 0) continue;
+            if (m[0].charAt(1) === '/') {
+                depth--;
+                if (depth === 0) return text.slice(startIndex, m.index + m[0].length);
+            } else {
+                depth++;
+            }
+        }
+        return text.slice(startIndex);
+    }
+
+    function programmeDescription(text) {
+        var open = /<div\b[^>]*class="[^"]*\bprogram-info-detail\b[^"]*"[^>]*>/i.exec(text);
+        if (!open) return '';
+        var block = elementBlock(text, open.index, 'div');
+        var re = /<p\b[^>]*>([\s\S]*?)<\/p>/gi;
+        var m;
+        while ((m = re.exec(block))) {
+            var value = stripTags(m[1]);
+            if (value) return value;
+        }
+        return '';
+    }
+
     // For both text and attribute values: the channel keys come from an
     // entity-decoded href, so a quote in one must never close an attribute.
     function escapeHtml(value) {
@@ -680,8 +714,7 @@
             id: programmeId || (episodes.length ? episodes[0].id : ''),
             path: programmePath,
             name: name,
-            description: stripTags(firstMatch(text,
-                /<div\b[^>]*class="[^"]*\bprogram-info-detail\b[^"]*"[^>]*>[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/i)),
+            description: programmeDescription(text),
             image: imageUrl(
                 imgAttrByClass(text, 'program-img', 'src') ||
                 imgAttrByClass(text, 'program-bg', 'src') ||

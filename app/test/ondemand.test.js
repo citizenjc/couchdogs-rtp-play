@@ -79,6 +79,7 @@ test('a radio programme page gives podcast titles and dates', () => {
     const programme = RTP.parseProgramme(fixture('programme-radio.html'));
 
     assert.equal(programme.name, 'Noticiário Nacional');
+    assert.equal(programme.description, '');
     assert.equal(programme.seasons.length, 0);
     assert.equal(programme.lastId, '970814');
     assert.equal(programme.total, 28626);
@@ -87,6 +88,18 @@ test('a radio programme page gives podcast titles and dates', () => {
     assert.match(programme.episodes[0].title, /23h Abel Ferreira/);
     assert.match(programme.episodes[1].title, /Alterações ao ISP/);
     assert.equal(programme.episodes[0].date, '28 nov. 2026');
+});
+
+test('a programme description stays inside its own block', () => {
+    const html = `
+        <link rel="canonical" href="https://www.rtp.pt/play/p10/show">
+        <div class="program-info-detail">
+          <h1>Show</h1>
+          <div class="program-stamp-container"></div>
+          <p>Real <b>description</b></p>
+        </div>
+        <div class="tabs"><p>também disponível</p></div>`;
+    assert.equal(RTP.parseProgramme(html).description, 'Real description');
 });
 
 test('the next episode page gives more episodes and the next last id', () => {
