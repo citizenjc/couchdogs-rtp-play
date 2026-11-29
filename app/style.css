@@ -260,6 +260,18 @@ main::-webkit-scrollbar { display: none; }
 }
 .letter.sel { color: var(--text); background: #18294c; }
 .letter.focus { outline-color: var(--focus); transform: scale(1.08); color: var(--text); }
+.seasons { display: flex; flex-wrap: wrap; gap: .8vh; margin: 0 0 2vh; }
+.season {
+    padding: 1vh 1.6vh;
+    border-radius: .9vh;
+    background: var(--tile);
+    color: var(--dim);
+    font: 700 1.9vh Quicksand, system-ui, sans-serif;
+    outline: .5vh solid transparent;
+    transition: outline-color .12s, transform .12s, color .12s;
+}
+.season.sel { color: var(--text); background: #18294c; }
+.season.focus { outline-color: var(--focus); transform: scale(1.04); color: var(--text); }
 .odgrid { grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 900px) { .odgrid { grid-template-columns: repeat(2, 1fr); } }
 .ptile {

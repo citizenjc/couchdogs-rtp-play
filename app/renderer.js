@@ -89,6 +89,11 @@
             programmeKey: '',
             episodeKey: '',
             focusCat: '',
+            focusSeason: '',
+            focusMore: false,
+            moreBusy: false,
+            moreError: false,
+            pendingCategory: '',
             token: 0
         }
     };
@@ -224,6 +229,12 @@
         if (node.dataset.action === 'odbacklive') { renderLive(); return; }
         if (node.dataset.odcat !== undefined) { selectOdCategory(node.dataset.odcat); return; }
         if (node.dataset.odletter !== undefined) { selectOdLetter(node.dataset.odletter); return; }
+        if (node.dataset.odseason !== undefined) {
+            state.od.focusSeason = node.dataset.odseason;
+            openProgramme(node.dataset.odseason);
+            return;
+        }
+        if (node.dataset.odmore !== undefined) { loadMoreEpisodes(); return; }
         if (node.dataset.odprogramme) { openProgramme(node.dataset.odprogramme); return; }
         if (node.dataset.odeepisode) { playEpisode(node.dataset.odeepisode); return; }
         if (node.dataset.day !== undefined) { setGuideDay(Number(node.dataset.day)); return; }
@@ -262,7 +273,7 @@
     }
 
     function programmeHints() {
-        setHints([['A / Enter', 'Play'], ['←↑↓→', 'Move'], ['B / Esc', 'Programmes']]);
+        setHints([['A / Enter', 'Choose'], ['←↑↓→', 'Move'], ['B / Esc', 'Programmes']]);
     }
 
     function messageHints() {
@@ -623,6 +634,16 @@
         }
 
         var categories = [{ id: 'recent', label: 'Recent' }].concat(state.od.categories);
+        // Hide letters with no programme in this list. Twenty-eight chips
+        // that mostly open an empty page are worse than no chip at all.
+        var present = {};
+        state.od.programmes.forEach(function (programme) {
+            present[RTP.letterOf(programme.name)] = true;
+        });
+        if (state.od.letter !== 'All' && !present[state.od.letter]) state.od.letter = 'All';
+        var letters = ['All'].concat('ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').filter(function (letter) {
+            return present[letter];
+        }));
         var visible = RTP.filterByLetter(state.od.programmes, state.od.letter);
         var empty = state.od.letter === 'All'
             ? 'No programmes in this category right now.'
@@ -634,9 +655,7 @@
             '<div class="od">' +
             '<div class="odrail">' + categories.map(odCategoryChip).join('') + '</div>' +
             '<div class="odbrowse">' +
-            '<div class="letters">' +
-            ['All'].concat('ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('')).map(odLetterChip).join('') +
-            '</div>' + grid + '</div></div>' + odAbout();
+            '<div class="letters">' + letters.map(odLetterChip).join('') + '</div>' + grid + '</div></div>' + odAbout();
 
         var keep = state.od.programmeKey &&
             findByData('[data-odprogramme]', 'odprogramme', state.od.programmeKey);
@@ -710,6 +729,8 @@
         var token = ++state.od.token;
         state.od.programmeKey = path;
         state.od.programme = null;
+        state.od.moreBusy = false;
+        state.od.moreError = false;
         state.screen = 'programme';
         stopPlayback();
         els.player.classList.remove('on');
@@ -734,6 +755,43 @@
         });
     }
 
+    function odSeasonChip(season, current) {
+        return '<div class="season' + (season.path === current ? ' sel' : '') +
+            '" data-focus data-odseason="' + escapeHtml(season.path) + '" role="button">' +
+            escapeHtml(season.label) + '</div>';
+    }
+
+    function episodeKindLabel(episode) {
+        return episode.kind === 'audio' ? 'Radio episode' : 'Video episode';
+    }
+
+    function episodeRow(episode) {
+        var kind = episodeKindLabel(episode);
+        var name = episode.title || episode.date || 'Episode';
+        return '<div class="eprow" data-focus data-odeepisode="' + escapeHtml(episode.path) + '" role="button">' +
+            '<div class="ptime">' + escapeHtml(episode.title ? (episode.date || '') : '') + '</div>' +
+            '<div><div class="pname">' + escapeHtml(name) + '</div>' +
+            '<div class="pdesc">' + escapeHtml(kind) + '</div></div></div>';
+    }
+
+    function episodeCountText(programme) {
+        var loaded = programme.episodes.length;
+        var total = programme.total;
+        if (!total) return 'Showing ' + loaded + ' episode' + (loaded === 1 ? '' : 's');
+        if (loaded >= total) return total + ' episode' + (total === 1 ? '' : 's') + ' available';
+        return 'Showing ' + loaded + ' of ' + total + ' episodes';
+    }
+
+    function moreEpisodesTile() {
+        var title = state.od.moreBusy ? 'Loading older episodes…' : 'Load older episodes';
+        var hint = state.od.moreError
+            ? 'That page did not answer. Try again.'
+            : 'Add the next page of this season';
+        return '<div class="tile action" data-focus data-odmore="1" role="button">' +
+            '<div class="cname">' + escapeHtml(title) + '</div>' +
+            '<div class="hintline">' + escapeHtml(hint) + '</div></div>';
+    }
+
     function renderProgramme() {
         var programme = state.od.programme;
         if (!programme) { renderProgrammeProblem('No programme is loaded.'); return; }
@@ -744,31 +802,79 @@
         setNav('ondemand');
         programmeHints();
 
-        var rows = programme.episodes.map(function (episode, index) {
-            var label = episode.date || ('Episode ' + (index + 1));
-            return '<div class="eprow" data-focus data-odeepisode="' + escapeHtml(episode.path) + '" role="button">' +
-                '<div class="ptime">' + escapeHtml(label) + '</div>' +
-                '<div><div class="pname">Episode ' + (index + 1) + '</div>' +
-                '<div class="pdesc">' + escapeHtml(episode.kind === 'audio' ? 'Radio episode' : 'Video episode') +
-                '</div></div></div>';
-        }).join('');
+        programme.page = programme.page || 1;
+        programme.seasons = programme.seasons || [];
+        var rows = programme.episodes.map(episodeRow).join('');
+        var seasons = programme.seasons.length > 1
+            ? '<div class="seasons">' + programme.seasons.map(function (season) {
+                return odSeasonChip(season, programme.path);
+            }).join('') + '</div>'
+            : '';
+        var more = programme.lastId && (!programme.total || programme.episodes.length < programme.total)
+            ? moreEpisodesTile() : '';
 
         els.view.innerHTML =
             '<div class="proghead">' + (programme.image
                 ? '<img src="' + escapeHtml(programme.image) + '" alt="">' : '') +
             '<div class="proginfo"><h2 class="progname">' + escapeHtml(programme.name) + '</h2>' +
             (programme.description ? '<p class="pdesc">' + escapeHtml(programme.description) + '</p>' : '') +
-            '<p class="note">' + programme.episodes.length + ' episode' +
-            (programme.episodes.length === 1 ? '' : 's') + ' available</p></div></div>' +
+            '<p class="note">' + escapeHtml(episodeCountText(programme)) + '</p></div></div>' +
+            seasons +
             (rows ? '<div class="episodes">' + rows + '</div>'
-                : '<p class="note">No episodes are available right now.</p><div class="grid">' +
-                  actionTile('odback', 'Back to programmes', 'Choose another programme') + '</div>') +
+                : '<p class="note">No episodes are available right now.</p>') +
+            (more ? '<div class="grid">' + more + '</div>' : '') +
+            '<div class="grid">' +
+            actionTile('odback', 'Back to programmes', 'Choose another programme') + '</div>' +
             odAbout();
 
         var keep = state.od.episodeKey &&
             findByData('[data-odeepisode]', 'odeepisode', state.od.episodeKey);
-        setFocus(keep || els.view.querySelector('[data-odeepisode]') ||
+        var seasonChip = state.od.focusSeason &&
+            findByData('[data-odseason]', 'odseason', state.od.focusSeason);
+        var moreTile = state.od.focusMore && els.view.querySelector('[data-odmore]');
+        setFocus(keep || seasonChip || moreTile ||
+            els.view.querySelector('[data-odeepisode]') ||
+            els.view.querySelector('[data-odmore]') ||
             els.view.querySelector('[data-action="odback"]') || firstFocus(), false);
+        state.od.focusSeason = '';
+        state.od.focusMore = false;
+    }
+
+    function loadMoreEpisodes() {
+        var programme = state.od.programme;
+        if (!programme || !programme.lastId || state.od.moreBusy) return;
+        var token = state.od.token;
+        var url = RTP.episodePageUrl(programme, programme.lastId, (programme.page || 1) + 1);
+        if (!url) return;
+        state.od.moreBusy = true;
+        state.od.moreError = false;
+        state.od.focusMore = true;
+        renderProgramme();
+        bridge.get(url).then(function (html) {
+            if (token !== state.od.token || state.screen !== 'programme' || state.od.programme !== programme) return;
+            var page = RTP.parseEpisodePage(html);
+            state.od.moreBusy = false;
+            var seen = {};
+            programme.episodes.forEach(function (episode) { seen[episode.id] = true; });
+            page.episodes.forEach(function (episode) {
+                if (!seen[episode.id]) {
+                    seen[episode.id] = true;
+                    programme.episodes.push(episode);
+                }
+            });
+            programme.page = (programme.page || 1) + 1;
+            programme.lastId = page.lastId || '';
+            if (page.total) programme.total = page.total;
+            if (!page.episodes.length) programme.lastId = '';
+            state.od.focusMore = true;
+            renderProgramme();
+        }).catch(function () {
+            if (token !== state.od.token || state.screen !== 'programme' || state.od.programme !== programme) return;
+            state.od.moreBusy = false;
+            state.od.moreError = true;
+            state.od.focusMore = true;
+            renderProgramme();
+        });
     }
 
     // ----- player ------------------------------------------------------------
