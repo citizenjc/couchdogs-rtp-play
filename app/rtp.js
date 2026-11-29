@@ -363,7 +363,7 @@
     function isPlayPath(path) {
         if (typeof path !== 'string') return false;
         if (path.indexOf('//') !== -1 || path.indexOf('..') !== -1) return false;
-        return /^\/play\/p\d+(?:\/(?:e\d+\/)?[a-z0-9_\-\u00c0-\u024f]+)?\/?$/i.test(path);
+        return /^\/play\/p\d+(?:\/(?:e\d+\/)?[a-z0-9_\-\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]+)?\/?$/i.test(path);
     }
 
     function playUrl(path) {
@@ -427,17 +427,36 @@
         }).join(' ');
     }
 
+    // Copy a spelling from the card title only to restore accents. The slug
+    // keeps its own case, so "O PREÇO CERTO" becomes "O Preço Certo", not
+    // "O PREÇO CERTO".
+    function matchWordCase(word, source) {
+        var lower = source.toLowerCase();
+        if (word === word.toUpperCase() && word !== word.toLowerCase()) return source.toUpperCase();
+        if (word.charAt(0) === word.charAt(0).toUpperCase()) {
+            return lower.charAt(0).toUpperCase() + lower.slice(1);
+        }
+        return lower;
+    }
+
     function withAccents(name, source) {
         var map = {};
         String(source || '').split(/\s+/).forEach(function (word) {
-            var clean = word.replace(/^[^0-9A-Za-z\u00c0-\u024f]+|[^0-9A-Za-z\u00c0-\u024f]+$/g, '');
+            var clean = word.replace(/^[^0-9A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]+|[^0-9A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]+$/g, '');
             var key = plainText(clean).replace(/[^a-z0-9]/g, '');
             if (key && !Object.prototype.hasOwnProperty.call(map, key)) map[key] = clean;
         });
         return String(name || '').split(' ').map(function (word) {
             var key = plainText(word).replace(/[^a-z0-9]/g, '');
-            return map[key] || word;
+            var source = map[key];
+            if (source && plainText(source) === plainText(word)) return matchWordCase(word, source);
+            return word;
         }).join(' ');
+    }
+
+    function cardName(path, title) {
+        var name = withAccents(nameFromSlug(path), title);
+        return name || title || '';
     }
 
     function cardTitle(body) {
@@ -483,7 +502,7 @@
                 episodeId: episodeMatch ? episodeMatch[1] : '',
                 path: programmePath,
                 episodePath: path,
-                name: withAccents(nameFromSlug(path), title),
+                name: cardName(path, title),
                 episodeTitle: title,
                 date: stripTags(firstMatch(body, /<div\b[^>]*class="[^"]*\bepisode-date\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i)),
                 image: imageUrl(decodeEntities(firstMatch(body, /<img\b[^>]*\bsrc="([^"]+)"/i))),
@@ -507,7 +526,7 @@
                 episodeId: podcastEpisode[1],
                 path: '/play/' + podcastId[1] + '/' + slugOf(podcastPath),
                 episodePath: podcastPath,
-                name: withAccents(nameFromSlug(podcastPath), podcastTitle),
+                name: cardName(podcastPath, podcastTitle),
                 episodeTitle: podcastTitle,
                 date: stripTags(firstMatch(podcastBody,
                     /<span\b[^>]*class="[^"]*\bpodcast-date\b[^"]*"[^>]*>([\s\S]*?)<\/span>/i)),
@@ -715,10 +734,39 @@
         return {};
     }
 
+    // A brace inside a regex literal must not end the player config either.
+    // Only treat a slash as the start of a regex where an expression may
+    // begin, so division after a value does not swallow the rest of a line.
+    function regexCanStart(text, index) {
+        for (var i = index - 1; i >= 0; i--) {
+            var ch = text.charAt(i);
+            if (/\s/.test(ch)) continue;
+            return /[([{=,:;!&|?+\-*%<>~^]/.test(ch);
+        }
+        return true;
+    }
+
+    function regexEnd(text, start) {
+        var inClass = false;
+        for (var i = start + 1; i < text.length; i++) {
+            var ch = text.charAt(i);
+            if (ch === '\\') { i++; continue; }
+            if (ch === '\n' || ch === '\r') return -1;
+            if (ch === '[') inClass = true;
+            else if (ch === ']') inClass = false;
+            else if (ch === '/' && !inClass) {
+                var end = i + 1;
+                while (/[a-z]/i.test(text.charAt(end))) end++;
+                return end - 1;
+            }
+        }
+        return -1;
+    }
+
     // The object literal that starts at openIndex, cut at its matching close
     // brace. A fixed-size window used to run into later page script, where a
-    // second player's drm or mediaType could win. Strings and comments are
-    // skipped so a brace inside either does not end the block early.
+    // second player's drm or mediaType could win. Strings, comments and regex
+    // literals are skipped so a brace inside one does not end the block early.
     function objectBlock(text, openIndex) {
         var depth = 0;
         var quote = '';
@@ -740,6 +788,10 @@
                 if (i < 0) return text.slice(openIndex);
                 i++;
                 continue;
+            }
+            if (ch === '/' && regexCanStart(text, i)) {
+                var end = regexEnd(text, i);
+                if (end > i) { i = end; continue; }
             }
             if (ch === '{') depth++;
             else if (ch === '}') {

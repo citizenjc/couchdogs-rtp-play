@@ -249,6 +249,17 @@ test('the last player block wins when a page carries a preview after the real on
     assert.match(episode.hls, /\/hls\/preview\//);
 });
 
+test('a regex literal with a brace does not end the player config', () => {
+    const html = `<script>
+        var f = {hls : "https://streaming-vod.rtp.pt/hls/regex/master.m3u8"};
+        new RTPPlayer({ pattern: /[}]+/, file: f, drm: false, mediaType: "video" });
+    </script>`;
+    const episode = RTP.parseEpisode(html);
+
+    assert.match(episode.hls, /\/hls\/regex\//);
+    assert.equal(episode.drm, false);
+});
+
 test('a protected URL is treated as DRM even if the page says false', () => {
     const html = `<script>
         var f = {hls : "https://streaming-vod.rtp.pt/drm-fps/x/master.m3u8"};
@@ -283,15 +294,23 @@ test('stream URLs that leave https rtp.pt are dropped, never handed to the playe
 
 test('a slugless or underscored episode path still becomes a card', () => {
     const [bare] = RTP.parseCards(
-        '<article class="episode-article"><a href="/play/p1/e5"></a></article>');
+        '<article class="episode-article"><a href="/play/p1/e5" title="Aceder a Broadcast"></a></article>');
     assert.equal(bare.id, 'p1');
     assert.equal(bare.episodeId, '5');
     assert.equal(bare.path, '/play/p1');
+    assert.equal(bare.name, 'Broadcast');
 
     const [underscored] = RTP.parseCards(
         '<article class="episode-article"><a href="/play/p2/e6/some_slug"></a></article>');
     assert.equal(underscored.path, '/play/p2/some_slug');
     assert.equal(underscored.name, 'Some Slug');
+});
+
+test('an upper-case card title only restores accents, not its case', () => {
+    const [card] = RTP.parseCards(
+        '<article class="episode-article"><a href="/play/p3/e7/o-preco-certo" title="Aceder a O PREÇO CERTO">' +
+        '<p class="episode-title">O PREÇO CERTO</p></a></article>');
+    assert.equal(card.name, 'O Preço Certo');
 });
 
 test('an out-of-range HTML entity stays as text and never throws', () => {
@@ -337,6 +356,8 @@ test('only /play/p paths are fetched', () => {
         '/play/direto/rtp1',
         '/play/p1/e1/x?next=https://evil.example',
         '/play/p1/../secret',
+        '/play/p1/a×b',
+        '/play/p1/a÷b',
         '',
         null
     ]) {
