@@ -15,8 +15,10 @@ an A-Z index, the site's own sections (Séries, Desporto, DOCS, ZigZag, Palco,
 Podcasts) and RTP's categories; every list loads the next page as focus nears
 its end. **Pesquisar** is a text box at the top of the rail: a remote's number
 pad or a keyboard types into it, Enter asks RTP and the matching programmes
-open their pages. A **programme** shows one programme's description, its season
-chips and its episodes, which also load as you move down. **Player** goes
+open their pages. **Favoritos** is a tab of the programmes the household marked,
+and Direto puts favourite channels in a row first. A **programme** shows one
+programme's description, its season chips
+and its episodes, which also load as you move down. **Player** goes
 fullscreen with channel up/down and number keys for live, an info overlay for
 both, play/pause and seek for on demand, and B always goes back.
 Arrows/Enter/Escape and the Gamepad API (the virtual Xbox pad Couchdogs gives
@@ -73,6 +75,12 @@ letters that are shortcuts elsewhere (g, l, i). Enter or the Pesquisar chip
 sends the query; Down from the box goes to the first result, and Escape leaves
 the box. Results are ordinary programme cards and page on like any listing.
 
+A programme page has an Adicionar aos favoritos action next to Voltar; Direto
+and Programas mark a favourite with a filled star. A live channel's favourite
+action is in the player overlay, reached with Down; the star on a card does the
+same with a tap. Favourites are kept in the app's own profile (local storage),
+with no account and nothing sent anywhere.
+
 With a mouse or touch, every tab, chip, card and row is tappable. A back
 chip appears left of the tabs after pointer input, only on a programme page or
 a Guide programme's details (never on the three top-level tabs, and never over
@@ -98,7 +106,7 @@ point `PLAYWRIGHT_CORE` and `CHROMIUM` at them), each driving the real app
 through a fake bridge that answers from the fixtures:
 
 ```bash
-for c in back-chip tabs focus-clip paging guide az scroll-focus search; do node scripts/browser/$c.js; done
+for c in back-chip tabs focus-clip paging guide az scroll-focus search favourites; do node scripts/browser/$c.js; done
 SMOOTH=1 node scripts/browser/focus-clip.js   # with smooth scrolling on
 REQUEST_COUNTER=/tmp/n node scripts/browser/live-coverage.js Palco Saúde   # real rtp.pt, a few dozen requests
 ```
@@ -199,6 +207,12 @@ That is RTP's choice of DRM, not something this app bundles or bypasses.
 The app never bundles channels, programmes, logos, guide data or keys. It
 fetches once per screen and caches a list for ten minutes and the guide for
 the session; it does not poll.
+
+Favourites and how far each episode got to are the only things the app keeps
+on the device. They sit in `localStorage` under `couchdogs.rtp.favourites.v1`
+and `couchdogs.rtp.progress.v1`, in the app's own profile: no account, no
+sync, nothing sent anywhere. Clearing the app's data clears them. `app/local.js`
+holds that store and its tests; it is separate from the RTP parsers.
 
 ### Maintenance
 

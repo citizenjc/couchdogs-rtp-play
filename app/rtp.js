@@ -1218,6 +1218,7 @@
         recentUrl: recentUrl,
         parseCards: parseCards,
         parseProgrammes: parseProgrammes,
+        slugOf: slugOf,
         addProgrammes: addProgrammes,
         prependProgrammes: prependProgrammes,
         parseListing: parseListing,

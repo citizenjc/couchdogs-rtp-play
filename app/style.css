@@ -182,6 +182,19 @@ main, .rail, .programmes, .odrail, .odgrid {
     overflow: hidden;
 }
 .tile.focus { outline-color: var(--focus); transform: scale(1.05); z-index: 1; }
+/* A tappable star on a card. The pad marks a programme on its page and a
+   channel in the player, so the card star is a shortcut for touch. */
+.favstar {
+    position: absolute;
+    top: 1vh;
+    left: 1.2vh;
+    z-index: 2;
+    padding: .4vh .6vh;
+    color: var(--dim);
+    font-size: 2.4vh;
+    line-height: 1;
+}
+.favstar.on { color: var(--focus); }
 .tile .num {
     position: absolute;
     top: 1.4vh;

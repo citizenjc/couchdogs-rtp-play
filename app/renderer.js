@@ -7,6 +7,29 @@
     var escapeHtml = RTP.escapeHtml;
     var T = window.TEXT.t;
 
+    // Favourites and playback positions live in this app's own storage. A
+    // browser with storage disabled still gets every screen, just not memory.
+    var storage = null;
+    try { storage = window.localStorage; } catch (error) { /* no profile */ }
+    var profile = window.LocalStore.create(storage);
+
+    function programmeFavouriteKey(path) {
+        var slug = RTP.slugOf(path);
+        return 'programme:' + (slug || path);
+    }
+
+    function channelFavouriteKey(key) {
+        return 'channel:' + key;
+    }
+
+    function isFavouriteProgramme(path) {
+        return profile.isFavourite('programme', programmeFavouriteKey(path));
+    }
+
+    function isFavouriteChannel(channel) {
+        return !!channel && profile.isFavourite('channel', channelFavouriteKey(channel.key));
+    }
+
     function applyStaticText() {
         Array.prototype.forEach.call(document.querySelectorAll('[data-text]'), function (node) {
             node.textContent = T(node.dataset.text);
@@ -511,6 +534,7 @@
             return;
         }
         if (node.dataset.odmore !== undefined) { loadMoreEpisodes(); return; }
+        if (node.dataset.odfavourite !== undefined) { toggleProgrammeFavourite(); return; }
         if (node.dataset.odloadmore !== undefined) { loadMoreList(); return; }
         if (node.dataset.odprogramme) { openProgramme(node.dataset.odprogramme); return; }
         if (node.dataset.odeepisode) { playEpisode(node.dataset.odeepisode); return; }
@@ -620,7 +644,11 @@
     function tileHtml(channel) {
         var nextDefault = RTP.hasGuide(channel.key) ? T('live.guideNext') :
             (channel.kind === 'radio' ? T('live.radio') : T('live.live'));
+        var on = isFavouriteChannel(channel);
         return '<div class="tile" data-focus data-region="live" data-key="' + escapeHtml(channel.key) + '" role="button">' +
+            '<span class="favstar' + (on ? ' on' : '') + '" data-favchannel="' + escapeHtml(channel.key) +
+            '" role="button" aria-label="' + escapeHtml(on ? T('fav.channelRemove') : T('fav.channelAdd')) +
+            '">' + (on ? '★' : '☆') + '</span>' +
             '<span class="num">' + channel.number + '</span>' +
             '<div class="logo">' + (channel.logo
                 ? '<img src="' + escapeHtml(channel.logo) + '" alt="">' : '') + '</div>' +
@@ -650,7 +678,10 @@
 
         var tv = state.channels.filter(function (c) { return c.kind === 'tv'; });
         var radio = state.channels.filter(function (c) { return c.kind === 'radio'; });
+        var favourites = state.channels.filter(isFavouriteChannel);
         els.view.innerHTML =
+            (favourites.length ? '<h2 class="group">' + T('live.favourites') + '</h2><div class="grid">' +
+                favourites.map(tileHtml).join('') + '</div>' : '') +
             '<h2 class="group">' + T('group.tv') + '</h2><div class="grid">' + tv.map(tileHtml).join('') + '</div>' +
             (radio.length ? '<h2 class="group">' + T('group.radio') + '</h2><div class="grid">' +
                 radio.map(tileHtml).join('') + '</div>' : '');
@@ -1079,6 +1110,7 @@
     // section keeps its own entry, told apart.
     function odRail() {
         var rail = [{ id: 'search', label: T('od.search') },
+            { id: 'favourites', label: T('od.favourites') },
             { id: 'recent', label: T('od.recent') }, { id: 'az', label: T('od.az') }];
         var taken = {};
         RTP.SECTIONS.forEach(function (section) {
@@ -1102,7 +1134,12 @@
 
     function odProgrammeTile(programme) {
         var subtitle = programmeSubtitle(programme);
+        var on = isFavouriteProgramme(programme.path);
+        var star = '<span class="favstar' + (on ? ' on' : '') + '" data-favprogramme="' +
+            escapeHtml(programme.path) + '" role="button" aria-label="' +
+            escapeHtml(on ? T('od.unfavourite') : T('od.favourite')) + '">' + (on ? '★' : '☆') + '</span>';
         return '<div class="ptile" data-focus data-region="odGrid" data-odprogramme="' + escapeHtml(programme.path) + '" role="button">' +
+            star +
             '<div class="poster">' + (programme.image
                 ? '<img src="' + escapeHtml(programme.image) + '" alt="" loading="lazy">' : '') + '</div>' +
             '<div class="cname">' + escapeHtml(programme.name) + '</div>' +
@@ -1460,13 +1497,17 @@
 
         var listing = currentListing();
         var search = isSearchCategory();
+        var favourites = state.od.category === 'favourites';
         var az = !!listing && listing.id === 'az';
-        var letters = search ? [] : odLettersFor(listing);
-        var visible = search ? state.od.programmes
-            : (az ? state.od.programmes : RTP.filterByLetter(state.od.programmes, state.od.letter));
-        var empty = state.od.letter === 'All' || az
-            ? T('od.emptyAll')
-            : T('od.emptyLetter', { letter: state.od.letter });
+        var letters = search || favourites ? [] : odLettersFor(listing);
+        var visible = favourites
+            ? profile.favourites().filter(function (entry) { return entry.kind === 'programme'; })
+            : (search ? state.od.programmes
+                : (az ? state.od.programmes : RTP.filterByLetter(state.od.programmes, state.od.letter)));
+        var empty = favourites ? T('od.emptyFavourites')
+            : (state.od.letter === 'All' || az
+                ? T('od.emptyAll')
+                : T('od.emptyLetter', { letter: state.od.letter }));
         var grid = visible.length
             ? '<div class="grid odgrid">' + visible.map(odProgrammeTile).join('') + odStatusHtml(listing) + '</div>'
             : '<p class="note">' + escapeHtml(empty) + '</p>';
@@ -1506,6 +1547,12 @@
             state.od.programmes = [];
             state.od.searchBusy = false;
             state.od.searchError = false;
+            renderOndemand();
+            return;
+        }
+        if (id === 'favourites') {
+            state.od.category = 'favourites';
+            state.od.programmes = [];
             renderOndemand();
             return;
         }
@@ -1882,6 +1929,31 @@
             '<div class="hintline">' + escapeHtml(hint) + '</div></div>';
     }
 
+    function programmeFavouriteTile(programme) {
+        var on = isFavouriteProgramme(programme.path);
+        return '<div class="tile action" data-focus data-region="actions" data-odfavourite="1" role="button">' +
+            '<div class="cname">' + escapeHtml(on ? T('od.unfavourite') : T('od.favourite')) + '</div>' +
+            '<div class="hintline">' + escapeHtml(on ? T('od.unfavouriteHint') : T('od.favouriteHint')) + '</div></div>';
+    }
+
+    function toggleProgrammeFavourite() {
+        var programme = state.od.programme;
+        if (!programme || !programme.path) return;
+        var on = profile.toggleFavourite({
+            kind: 'programme',
+            key: programmeFavouriteKey(programme.path),
+            name: programme.name || '',
+            path: programme.path,
+            image: programme.image || ''
+        });
+        var tile = els.view.querySelector('[data-odfavourite]');
+        if (tile) {
+            tile.querySelector('.cname').textContent = on ? T('od.unfavourite') : T('od.favourite');
+            tile.querySelector('.hintline').textContent = on ? T('od.unfavouriteHint') : T('od.favouriteHint');
+        }
+        showToast(on ? T('fav.added') : T('fav.removed'), 2000);
+    }
+
     function renderProgramme() {
         var programme = state.od.programme;
         if (!programme) { renderProgrammeProblem(T('error.noProgramme')); return; }
@@ -1916,6 +1988,7 @@
                 : '<p class="note">' + escapeHtml(T('od.noEpisodes')) + '</p>') +
             (more ? '<div class="grid">' + more + '</div>' : '') +
             '<div class="grid">' +
+            programmeFavouriteTile(programme) +
             actionTile('odback', T('action.backProgrammes'), T('hint.chooseOther')) + '</div>' +
             odAbout();
 
@@ -2198,6 +2271,9 @@
             overlayTimer = null;
             if (!playerOverlayActive()) return;
             if (state.playerKind === 'ondemand' && els.video.paused) return;
+            // A control with the focus ring stays until the viewer moves off
+            // it, or a live channel could lose the favourite action mid-press.
+            if (state.focused && els.poverlay.contains(state.focused)) { armOverlayHide(); return; }
             setOverlay(false);
         }, 4000);
     }
@@ -2371,22 +2447,75 @@
         }
     }
 
+    function pcontrol(action, label) {
+        return '<div class="pcontrol" data-focus data-region="playerControls" data-paction="' + action + '">' +
+            escapeHtml(label) + '</div>';
+    }
+
     function renderPlayerControls() {
-        if (state.playerKind !== 'ondemand') {
-            els.pcontrols.innerHTML = '';
-            els.pcontrols.classList.remove('show');
-            return;
+        var focusedAction = state.focused && state.focused.dataset.paction &&
+            els.pcontrols.contains(state.focused) ? state.focused.dataset.paction : '';
+        var html = '';
+        if (state.playerKind === 'ondemand') {
+            html =
+                pcontrol('back', T('action.back')) +
+                pcontrol('seekback', T('player.replay10')) +
+                pcontrol('playpause', T('hint.playPause')) +
+                pcontrol('seekforward', T('player.forward30'));
+        } else if (state.playerChannel) {
+            var on = isFavouriteChannel(state.playerChannel);
+            html = pcontrol('fav', on ? T('fav.channelRemove') : T('fav.channelAdd'));
         }
-        els.pcontrols.innerHTML =
-            '<div class="pcontrol" data-focus data-region="playerControls" data-paction="back">' +
-            escapeHtml(T('action.back')) + '</div>' +
-            '<div class="pcontrol" data-focus data-region="playerControls" data-paction="seekback">' +
-            escapeHtml(T('player.replay10')) + '</div>' +
-            '<div class="pcontrol" data-focus data-region="playerControls" data-paction="playpause">' +
-            escapeHtml(T('hint.playPause')) + '</div>' +
-            '<div class="pcontrol" data-focus data-region="playerControls" data-paction="seekforward">' +
-            escapeHtml(T('player.forward30')) + '</div>';
-        els.pcontrols.classList.add('show');
+        els.pcontrols.innerHTML = html;
+        els.pcontrols.classList.toggle('show', !!html);
+        if (focusedAction) {
+            var again = els.pcontrols.querySelector('[data-paction="' + focusedAction + '"]');
+            if (again) setFocus(again, false);
+        }
+    }
+
+    function toggleChannelFavourite(channel) {
+        if (!channel) return false;
+        var on = profile.toggleFavourite({
+            kind: 'channel',
+            key: channelFavouriteKey(channel.key),
+            name: channel.name || '',
+            path: channel.path || '',
+            image: channel.logo || ''
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-favchannel]'), function (star) {
+            if (star.dataset.favchannel !== channel.key) return;
+            star.classList.toggle('on', on);
+            star.textContent = on ? '★' : '☆';
+            star.setAttribute('aria-label', on ? T('fav.channelRemove') : T('fav.channelAdd'));
+        });
+        renderPlayerControls();
+        showToast(on ? T('fav.added') : T('fav.removed'), 2000);
+        return on;
+    }
+
+    function toggleProgrammeCard(star) {
+        var path = star.dataset.favprogramme;
+        var tile = star.closest ? star.closest('.ptile') : null;
+        var image = tile && tile.querySelector('.poster img');
+        var name = tile && tile.querySelector('.cname') ? tile.querySelector('.cname').textContent : '';
+        var on = profile.toggleFavourite({
+            kind: 'programme',
+            key: programmeFavouriteKey(path),
+            name: name,
+            path: path,
+            image: image ? image.getAttribute('src') || '' : ''
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-favprogramme]'), function (other) {
+            if (other.dataset.favprogramme !== path) return;
+            other.classList.toggle('on', on);
+            other.textContent = on ? '★' : '☆';
+            other.setAttribute('aria-label', on ? T('od.unfavourite') : T('od.favourite'));
+        });
+        showToast(on ? T('fav.added') : T('fav.removed'), 2000);
+        // Removing the last card of the Favourites tab should empty the tab,
+        // not leave a star-only tile behind.
+        if (!on && state.od.category === 'favourites') renderOndemand();
     }
 
     function renderPlayerOverlay() {
@@ -2437,6 +2566,7 @@
             return;
         }
         if (action === 'back') { leavePlayer(); return; }
+        if (action === 'fav') { toggleChannelFavourite(state.playerChannel); return; }
         if (action === 'seekback') { seekBy(-10); return; }
         if (action === 'playpause') { togglePlayback(); return; }
         if (action === 'seekforward') { seekBy(30); return; }
@@ -2614,6 +2744,19 @@
 
     document.addEventListener('click', function (event) {
         if (event.target.closest && event.target.closest('.backchip, .playerback')) return;
+        var star = event.target.closest ? event.target.closest('.favstar') : null;
+        if (star) {
+            event.preventDefault();
+            event.stopPropagation();
+            setInputKind('pointer');
+            if (star.dataset.favchannel !== undefined) {
+                var channel = state.channels.find(function (c) { return c.key === star.dataset.favchannel; });
+                if (channel) toggleChannelFavourite(channel);
+            } else if (star.dataset.favprogramme !== undefined) {
+                toggleProgrammeCard(star);
+            }
+            return;
+        }
         var node = event.target.closest ? event.target.closest('[data-focus]') : null;
         if (!node) {
             if (state.screen === 'player' && !els.pmessage.classList.contains('show')) {

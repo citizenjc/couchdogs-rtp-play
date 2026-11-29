@@ -9,6 +9,6 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test app/test/*.test.js",
-    "check:browser": "for c in back-chip tabs focus-clip paging guide az scroll-focus search; do node scripts/browser/$c.js || exit 1; done"
+    "check:browser": "for c in back-chip tabs focus-clip paging guide az scroll-focus search favourites; do node scripts/browser/$c.js || exit 1; done"
   }
 }
