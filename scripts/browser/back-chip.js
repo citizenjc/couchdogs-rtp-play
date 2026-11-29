@@ -10,7 +10,7 @@ const routes = require('./routes.js');
     const server = await lib.serve();
     const browser = await lib.launch();
     const page = await lib.open(browser, server, {
-        routes: routes.make(), now: '2026-11-28T20:00:00Z', touch: true
+        routes: routes.make(), now: '2026-11-28T20:00:00Z'
     });
     await page.waitForSelector('.tile[data-key]');
 
@@ -33,7 +33,7 @@ const routes = require('./routes.js');
     });
     const tap = async (selector) => {
         const box = await page.locator(selector).first().boundingBox();
-        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         await page.waitForTimeout(150);
     };
 
