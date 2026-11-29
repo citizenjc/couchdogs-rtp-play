@@ -59,6 +59,18 @@ async function walk(page, r, tag, label) {
         }, targets[i]);
         await page.waitForTimeout(process.env.SMOOTH ? 500 : 40);
         const m = await page.evaluate(MEASURE);
+        const size = await page.evaluate(() => {
+            const n = document.querySelector('.focus');
+            if (!n) return null;
+            const cs = getComputedStyle(n);
+            const h = n.getBoundingClientRect().height;
+            const font = parseFloat(cs.fontSize);
+            // Squashed (flex-shrink on an overflowing list) or text cut off vertically.
+            if (h < 1.5 * font) return 'height ' + h.toFixed(1) + 'px < 1.5 x font ' + font + 'px';
+            if (n.scrollHeight > n.clientHeight + 2 && cs.overflowY !== 'visible') return 'text clipped: ' + n.scrollHeight + ' > ' + n.clientHeight;
+            return null;
+        });
+        if (size) m.problems = (m.problems || []).concat(['size: ' + size]);
         if (m.error || m.problems.length) {
             bad++;
             if (bad <= 4) console.log('   ' + tag + label + ' ' + targets[i].region + '#' + targets[i].index + ' "' + m.text + '": ' + (m.error || m.problems.join('; ')));

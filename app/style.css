@@ -584,3 +584,8 @@ main, .rail, .programmes, .odrail, .odgrid {
 
 /* A finished programme RTP lets the viewer watch again. */
 .pplay { color: var(--focus); font-size: 1.7vh; margin-right: .6vh; }
+
+/* Items in a scrolling flex list keep their height: with overflow hidden on
+   the item, flex-shrink would otherwise squash a long list to slivers. */
+.odcat, .chan, .prow, .eprow, .letter, .season, .tile.action { flex: none; }
+.odrail > *, .rail > *, .programmes > *, .episodes > * { flex-shrink: 0; }
