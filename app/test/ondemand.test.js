@@ -208,6 +208,10 @@ test('programme and card images outside https rtp.pt are dropped', () => {
 test('only /play/p paths are fetched', () => {
     assert.equal(RTP.isPlayPath('/play/p16194/jornal-2'), true);
     assert.equal(RTP.isPlayPath('/play/p16194/e970893/jornal-2'), true);
+    assert.equal(RTP.isPlayPath('/play/p16194/e970893'), true);
+    assert.equal(RTP.isPlayPath('/play/p1/e5'), true);
+    assert.equal(RTP.isPlayPath('/play/p1/some_slug'), true);
+    assert.equal(RTP.isPlayPath('/play/p1/ação'), true);
     assert.equal(RTP.isPlayPath('/play/p253'), true);
     for (const bad of [
         '//evil.example/play/p1/x',

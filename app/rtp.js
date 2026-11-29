@@ -358,11 +358,12 @@
 
     // Links in the on-demand pages are relative paths under /play/. Only those
     // are ever turned into a request: no absolute URL, no scheme-relative
-    // path, no query and no dot segments from a page.
+    // path, no query and no dot segments from a page. Slugs may carry an
+    // underscore or an accented letter; a bare episode path has no slug.
     function isPlayPath(path) {
         if (typeof path !== 'string') return false;
         if (path.indexOf('//') !== -1 || path.indexOf('..') !== -1) return false;
-        return /^\/play\/p\d+(?:\/(?:e\d+\/)?[a-z0-9-]+)?\/?$/i.test(path);
+        return /^\/play\/p\d+(?:\/(?:e\d+\/)?[a-z0-9_\-\u00c0-\u024f]+)?\/?$/i.test(path);
     }
 
     function playUrl(path) {
@@ -419,7 +420,7 @@
             var path = decodeEntities(firstMatch(body, /<a\b[^>]*\bhref="([^"]+)"/i));
             if (!isPlayPath(path)) continue;
             var idMatch = /^\/play\/(p\d+)/i.exec(path);
-            var episodeMatch = /\/e(\d+)\//i.exec(path);
+            var episodeMatch = /\/e(\d+)(?:\/|$)/i.exec(path);
             if (!idMatch) continue;
             var id = idMatch[1];
             var bits = path.split('/');
