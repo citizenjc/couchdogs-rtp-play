@@ -84,12 +84,12 @@ const routes = require('./routes.js');
     r.ok(page.errors.length === 0, 'no page errors ' + page.errors.join('|'));
     await page.context().close();
 
-    // Touch: tap the chip, tap the box, type, tap Pesquisar, tap a result.
-    const touch = await lib.open(browser, server, { routes: base, now: '2026-11-28T20:00:00Z', touch: true });
-    await touch.waitForSelector('.tile[data-key]');
-    await touch.evaluate(() => window.__rtpApp.showScreen('ondemand'));
-    await touch.waitForSelector('.odgrid .ptile');
-    const point = (selector, text) => touch.evaluate(({ sel, label }) => {
+    // A tap on the TV is an X mouse click: the chip, the box, Pesquisar, a result.
+    const mouse = await lib.open(browser, server, { routes: base, now: '2026-11-28T20:00:00Z' });
+    await mouse.waitForSelector('.tile[data-key]');
+    await mouse.evaluate(() => window.__rtpApp.showScreen('ondemand'));
+    await mouse.waitForSelector('.odgrid .ptile');
+    const point = (selector, text) => mouse.evaluate(({ sel, label }) => {
         const nodes = [...document.querySelectorAll(sel)];
         const node = label ? nodes.find((n) => n.textContent === label) : nodes[0];
         node.scrollIntoView({ block: 'center' });
@@ -97,24 +97,24 @@ const routes = require('./routes.js');
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     }, { sel: selector, label: text });
     let tap = await point('.odcat', 'Pesquisar');
-    await touch.touchscreen.tap(tap.x, tap.y);
-    await touch.waitForSelector('.searchinput');
+    await mouse.mouse.click(tap.x, tap.y);
+    await mouse.waitForSelector('.searchinput');
     tap = await point('.searchinput');
-    await touch.touchscreen.tap(tap.x, tap.y);
-    await touch.keyboard.type('jornal');
+    await mouse.mouse.click(tap.x, tap.y);
+    await mouse.keyboard.type('jornal');
     tap = await point('.odsearch', 'Pesquisar');
-    await touch.touchscreen.tap(tap.x, tap.y);
-    await touch.waitForSelector('.odgrid .ptile');
-    const result = await touch.evaluate(() => {
+    await mouse.mouse.click(tap.x, tap.y);
+    await mouse.waitForSelector('.odgrid .ptile');
+    const result = await mouse.evaluate(() => {
         const tile = document.querySelector('.odgrid .ptile');
         const box = tile.getBoundingClientRect();
         return { name: tile.querySelector('.cname').textContent, x: box.x + box.width / 2, y: box.y + box.height / 2 };
     });
-    await touch.touchscreen.tap(result.x, result.y);
-    await touch.waitForSelector('.eprow');
-    r.ok(await touch.evaluate(() => window.__rtpApp.state.screen === 'programme'),
-        'touch: a tapped result opens its programme (' + result.name + ')');
-    r.ok(touch.errors.length === 0, 'no page errors (touch) ' + touch.errors.join('|'));
+    await mouse.mouse.click(result.x, result.y);
+    await mouse.waitForSelector('.eprow');
+    r.ok(await mouse.evaluate(() => window.__rtpApp.state.screen === 'programme'),
+        'a clicked result opens its programme (' + result.name + ')');
+    r.ok(mouse.errors.length === 0, 'no page errors (mouse) ' + mouse.errors.join('|'));
     await browser.close();
     server.close();
     r.done();

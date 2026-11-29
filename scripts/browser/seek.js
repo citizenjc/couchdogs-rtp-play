@@ -51,7 +51,7 @@ const routes = require('./routes.js');
     const position = (page) => page.evaluate(() => document.getElementById('video').currentTime);
 
     // ----- on demand ---------------------------------------------------------
-    const page = await lib.open(browser, server, { routes: base, now: '2026-11-28T20:00:00Z', touch: true });
+    const page = await lib.open(browser, server, { routes: base, now: '2026-11-28T20:00:00Z' });
     await page.waitForSelector('.tile[data-key]');
     await page.evaluate(() => window.__rtpApp.showScreen('ondemand'));
     await page.waitForSelector('.odgrid .ptile');
@@ -74,17 +74,36 @@ const routes = require('./routes.js');
     await press(page, 'ArrowLeft');
     r.ok(Math.abs((await position(page)) - 30) < 0.5, 'Left seeks back 10 s (' + (await position(page)) + ')');
 
-    // A tap on the scrub bar at three quarters.
+    // The TV sends a tap as an X mouse click. It works with the overlay up.
     await press(page, 'ArrowRight');
     const scrub = await page.evaluate(() => {
         const box = document.querySelector('#pscrub').getBoundingClientRect();
         return { x: box.x + box.width * 0.75, y: box.y + box.height / 2 };
     });
-    await page.touchscreen.tap(scrub.x, scrub.y);
+    await page.mouse.click(scrub.x, scrub.y);
     await page.waitForTimeout(200);
     const tapped = await position(page);
-    r.ok(Math.abs(tapped - 75) < 3, 'tapping the scrub bar seeks there (' + tapped + ')');
-    r.ok(await page.evaluate(() => window.__rtpApp.state.screen === 'player'), 'the tap does not leave the player');
+    r.ok(Math.abs(tapped - 75) < 3, 'a mouse click on the scrub bar seeks there (' + tapped + ')');
+    r.ok(await page.evaluate(() => window.__rtpApp.state.screen === 'player'), 'the click does not leave the player');
+
+    // The overlay releases after four seconds on the TV; moving to where the
+    // bar is must bring it back, and the click must land on the bar rather
+    // than on the video underneath.
+    await page.keyboard.press('i');
+    await page.waitForTimeout(100);
+    r.ok(await page.evaluate(() => window.__rtpApp.state.overlay === false), 'the overlay can be released');
+    const hiddenScrub = await page.evaluate(() => {
+        const box = document.querySelector('#pscrub').getBoundingClientRect();
+        return { x: box.x + box.width * 0.5, y: box.y + box.height / 2 };
+    });
+    await page.mouse.move(hiddenScrub.x, hiddenScrub.y);
+    await page.waitForTimeout(100);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    const afterHidden = await position(page);
+    r.ok(Math.abs(afterHidden - 50) < 3, 'moving to the released bar and clicking still seeks (' + afterHidden + ')');
+    r.ok(await page.evaluate(() => window.__rtpApp.state.overlay === true), 'and the overlay comes back');
     r.ok(page.errors.length === 0, 'no page errors ' + page.errors.join('|'));
     await page.context().close();
 

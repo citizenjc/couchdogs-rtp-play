@@ -419,6 +419,7 @@ main, .rail, .programmes, .odrail, .odgrid {
 }
 @media (max-width: 900px) { .odgrid { grid-template-columns: repeat(2, 1fr); } }
 .ptile {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: .8vh;
@@ -466,6 +467,24 @@ main, .rail, .programmes, .odrail, .odgrid {
 .proginfo { min-width: 0; }
 .progname { margin: 0 0 1.2vh; font: 700 4vh/1.1 Quicksand, system-ui, sans-serif; }
 .proginfo .pdesc { margin: 0 0 1.2vh; max-width: 70vw; color: var(--dim); font-size: 2.1vh; }
+.progfav {
+    display: inline-flex;
+    align-items: center;
+    gap: 1vh;
+    margin-top: 1.2vh;
+    padding: 1.2vh 2vh;
+    border-radius: 1vh;
+    background: var(--tile);
+    color: var(--dim);
+    font: 700 2.2vh Quicksand, system-ui, sans-serif;
+    outline: .5vh solid transparent;
+    outline-offset: -.5vh;
+    transition: outline-color .12s, transform .12s, color .12s;
+}
+.progfav.on { color: var(--text); }
+.progfav .favstar-inline { color: var(--dim); font-size: 2.6vh; line-height: 1; }
+.progfav.on .favstar-inline { color: var(--focus); }
+.progfav.focus { outline-color: var(--focus); transform: scale(1.03); }
 .episodes { display: flex; flex-direction: column; gap: 1vh; padding-bottom: 4vh; }
 .eprow {
     display: grid;

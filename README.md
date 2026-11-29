@@ -78,15 +78,20 @@ letters that are shortcuts elsewhere (g, l, i). Enter or the Pesquisar chip
 sends the query; Down from the box goes to the first result, and Escape leaves
 the box. Results are ordinary programme cards and page on like any listing.
 
-A programme page has an Adicionar aos favoritos action next to Voltar; Direto
-and Programas mark a favourite with a filled star. A live channel's favourite
-action is in the player overlay, reached with Down; the star on a card does the
-same with a tap. Favourites are kept in the app's own profile (local storage),
-with no account and nothing sent anywhere.
+A programme page has an Adicionar aos favoritos button beside its name;
+Up from the season chips reaches it, and so does a tap. Direto and Programas
+mark a favourite with a filled star. A live channel's favourite action is in
+the player overlay, reached with Down; the star on a card does the same with a
+tap. Marking a channel from its card shows or drops the Favoritos row at once
+and leaves focus on the card the viewer was on; a channel in both rows carries
+the same now/next in both. Favourites are kept in the app's own profile (local
+storage), with no account and nothing sent anywhere.
 
 On demand, Left/Right seek (10 s back, 30 s forward) whether focus is on the
 player or on a card behind it, and the overlay's scrub bar does the same with a
-finger or a mouse. A live channel seeks only when RTP serves it from the DVR
+finger or a mouse. A TV touch is an X mouse click, so the bar takes a plain
+mousedown/click, and moving to the bar brings back the overlay the four-second
+release had hidden. A live channel seeks only when RTP serves it from the DVR
 path; then the overlay has -30 s, +30 s and Voltar ao direto, and the scrub bar
 spans the retained window. A live channel without DVR says nothing it cannot
 do: no scrub, no seek, no Voltar ao direto.
@@ -113,7 +118,8 @@ node --test app/test/*.test.js            # the same, on Node 22
 
 The screens have headless-Chromium checks (any playwright-core and Chromium;
 point `PLAYWRIGHT_CORE` and `CHROMIUM` at them), each driving the real app
-through a fake bridge that answers from the fixtures:
+through a fake bridge that answers from the fixtures. A tap is driven as an X
+mouse click, because that is what the TV sends for a touch:
 
 ```bash
 for c in back-chip tabs focus-clip paging guide az scroll-focus search favourites seen seek; do node scripts/browser/$c.js; done

@@ -81,31 +81,32 @@ const routes = require('./routes.js');
     r.ok(page.errors.length === 0, 'no page errors (keys) ' + page.errors.join('|'));
     await page.context().close();
 
-    // 5. A tap on a card near the end: more loads and focus stays on that card.
-    const touch = await lib.open(browser, server, { routes: base, now: '2026-11-28T20:00:00Z', touch: true });
-    await touch.waitForSelector('.tile[data-key]');
-    await touch.evaluate(() => window.__rtpApp.showScreen('ondemand'));
-    await touch.waitForSelector('.odgrid .ptile');
-    await touch.waitForTimeout(300);
-    const target = await touch.evaluate(() => {
+    // 5. A tap on a card near the end (the TV sends it as an X mouse click):
+    // more loads and focus stays on that card.
+    const mouse = await lib.open(browser, server, { routes: base, now: "2026-11-28T20:00:00Z" });
+    await mouse.waitForSelector('.tile[data-key]');
+    await mouse.evaluate(() => window.__rtpApp.showScreen('ondemand'));
+    await mouse.waitForSelector('.odgrid .ptile');
+    await mouse.waitForTimeout(300);
+    const target = await mouse.evaluate(() => {
         const tiles = [...document.querySelectorAll('.odgrid .ptile')];
         const t = tiles[tiles.length - 2];
         t.scrollIntoView({ block: 'center' });
         const b = t.getBoundingClientRect();
         return { name: t.querySelector('.cname').textContent, x: b.x + b.width / 2, y: b.y + b.height / 2, n: tiles.length };
     });
-    await touch.waitForTimeout(100);
-    // Tapping a card opens it, so tap the last card of a grid that has a next page, then come back.
-    await touch.touchscreen.tap(target.x, target.y);
-    await touch.waitForTimeout(500);
-    await touch.keyboard.press('Escape');
-    await touch.waitForSelector('.odgrid .ptile');
-    await touch.waitForTimeout(500);
-    const back = await touch.evaluate(() => ({ n: document.querySelectorAll('.odgrid .ptile').length,
+    await mouse.waitForTimeout(100);
+    // Clicking a card opens it, so click the last card of a grid that has a next page, then come back.
+    await mouse.mouse.click(target.x, target.y);
+    await mouse.waitForTimeout(500);
+    await mouse.keyboard.press('Escape');
+    await mouse.waitForSelector('.odgrid .ptile');
+    await mouse.waitForTimeout(500);
+    const back = await mouse.evaluate(() => ({ n: document.querySelectorAll('.odgrid .ptile').length,
         focus: (document.querySelector('.focus .cname') || {}).textContent, region: (document.querySelector('.focus') || { dataset: {} }).dataset.region }));
     r.ok(back.region === 'odGrid' && back.focus === target.name && back.n >= target.n,
-        'after a tap near the end and back, the card keeps focus while the list grew (' + target.n + ' -> ' + back.n + ')');
-    r.ok(touch.errors.length === 0, 'no page errors (touch) ' + touch.errors.join('|'));
+        'a click near the end and back, the card keeps focus while the list grew (' + target.n + ' -> ' + back.n + ')');
+    r.ok(mouse.errors.length === 0, 'no page errors (mouse) ' + mouse.errors.join('|'));
     await browser.close();
     server.close();
     r.done();

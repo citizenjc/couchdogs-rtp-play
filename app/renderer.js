@@ -672,6 +672,46 @@
             '</div>';
     }
 
+    function liveFavouritesHtml() {
+        var favourites = state.channels.filter(isFavouriteChannel);
+        if (!favourites.length) return '';
+        return '<h2 class="group">' + T('live.favourites') + '</h2><div class="grid">' +
+            favourites.map(tileHtml).join('') + '</div>';
+    }
+
+    // Marking a channel from its card must show or drop the Favoritos row at
+    // once. Only that row is repainted; the tile the viewer was on stays, and
+    // its focus with it. If the focused tile was in the row being replaced,
+    // focus returns to the same channel (in the row or in its own group).
+    function refreshLiveFavourites() {
+        if (state.screen !== 'live') return;
+        var focused = state.focused;
+        var focusedKey = focused && focused.dataset ? focused.dataset.key : '';
+        var inRow = !!(focused && focused.closest && focused.closest('#livefavourites'));
+        var section = document.getElementById('livefavourites');
+        var html = liveFavouritesHtml();
+        if (!html) {
+            if (section) section.remove();
+            if (inRow && focusedKey) {
+                var gone = findByData('[data-key]', 'key', focusedKey);
+                if (gone) setFocus(gone, false);
+            }
+            return;
+        }
+        if (!section) {
+            section = document.createElement('section');
+            section.id = 'livefavourites';
+            els.view.insertBefore(section, els.view.firstChild);
+        }
+        section.innerHTML = html;
+        if (inRow && focusedKey) {
+            var keep = findByData('#livefavourites [data-key]', 'key', focusedKey) ||
+                findByData('[data-key]', 'key', focusedKey);
+            if (keep) setFocus(keep, false);
+        }
+        refreshLiveTiles();
+    }
+
     function actionTile(action, title, hint) {
         return '<div class="tile action" data-focus data-region="actions" data-action="' + action + '" role="button">' +
             '<div class="cname">' + escapeHtml(title) + '</div>' +
@@ -692,10 +732,9 @@
 
         var tv = state.channels.filter(function (c) { return c.kind === 'tv'; });
         var radio = state.channels.filter(function (c) { return c.kind === 'radio'; });
-        var favourites = state.channels.filter(isFavouriteChannel);
+        var favourites = liveFavouritesHtml();
         els.view.innerHTML =
-            (favourites.length ? '<h2 class="group">' + T('live.favourites') + '</h2><div class="grid">' +
-                favourites.map(tileHtml).join('') + '</div>' : '') +
+            (favourites ? '<section id="livefavourites">' + favourites + '</section>' : '') +
             '<h2 class="group">' + T('group.tv') + '</h2><div class="grid">' + tv.map(tileHtml).join('') + '</div>' +
             (radio.length ? '<h2 class="group">' + T('group.radio') + '</h2><div class="grid">' +
                 radio.map(tileHtml).join('') + '</div>' : '');
@@ -752,15 +791,27 @@
         })(0);
     }
 
+    function tilesForKey(key) {
+        return Array.prototype.filter.call(els.view.querySelectorAll('[data-key]'), function (node) {
+            return node.dataset.key === key;
+        });
+    }
+
+    // A channel can be in the Favoritos row and its own group at once. Both
+    // tiles are the same channel, so both get its now/next.
     function updateTile(key, guide) {
-        var tile = findByData('[data-key]', 'key', key);
-        if (!tile) return;
+        var tiles = tilesForKey(key);
+        if (!tiles.length) return;
         var next = RTP.nowNext(guide.programmes, new Date());
-        var nowLine = tile.querySelector('[data-now]');
-        var nextLine = tile.querySelector('[data-next]');
-        if (next.now) nowLine.textContent = timeText(next.now.start) + ' · ' + next.now.name;
-        if (next.next) nextLine.textContent = T('live.next') + ' ' + timeText(next.next.start) + ' · ' + next.next.name;
-        else nextLine.textContent = '';
+        var nowText = next.now ? timeText(next.now.start) + ' · ' + next.now.name : '';
+        var nextText = next.next
+            ? T('live.next') + ' ' + timeText(next.next.start) + ' · ' + next.next.name : '';
+        tiles.forEach(function (tile) {
+            var nowLine = tile.querySelector('[data-now]');
+            var nextLine = tile.querySelector('[data-next]');
+            if (nowLine && nowText) nowLine.textContent = nowText;
+            if (nextLine) nextLine.textContent = nextText;
+        });
     }
 
     function refreshLiveTiles() {
@@ -1958,11 +2009,26 @@
             '<div class="hintline">' + escapeHtml(hint) + '</div></div>';
     }
 
-    function programmeFavouriteTile(programme) {
+    // The favourite action belongs beside the programme's name, not after the
+    // episode list and "load older": a long archive buried it.
+    function programmeFavouriteButton(programme) {
         var on = isFavouriteProgramme(programme.path);
-        return '<div class="tile action" data-focus data-region="actions" data-odfavourite="1" role="button">' +
-            '<div class="cname">' + escapeHtml(on ? T('od.unfavourite') : T('od.favourite')) + '</div>' +
-            '<div class="hintline">' + escapeHtml(on ? T('od.unfavouriteHint') : T('od.favouriteHint')) + '</div></div>';
+        return '<div class="progfav' + (on ? ' on' : '') + '" data-focus data-region="programmeHeader"' +
+            ' data-odfavourite="1" role="button" aria-label="' +
+            escapeHtml(on ? T('od.unfavourite') : T('od.favourite')) + '">' +
+            '<span class="favstar-inline">' + (on ? '★' : '☆') + '</span>' +
+            '<span class="favlabel">' + escapeHtml(on ? T('od.unfavourite') : T('od.favourite')) + '</span></div>';
+    }
+
+    function updateProgrammeFavouriteButton(on) {
+        Array.prototype.forEach.call(document.querySelectorAll('[data-odfavourite]'), function (button) {
+            button.classList.toggle('on', on);
+            button.setAttribute('aria-label', on ? T('od.unfavourite') : T('od.favourite'));
+            var star = button.querySelector('.favstar-inline');
+            var label = button.querySelector('.favlabel');
+            if (star) star.textContent = on ? '★' : '☆';
+            if (label) label.textContent = on ? T('od.unfavourite') : T('od.favourite');
+        });
     }
 
     function toggleProgrammeFavourite() {
@@ -1975,11 +2041,7 @@
             path: programme.path,
             image: programme.image || ''
         });
-        var tile = els.view.querySelector('[data-odfavourite]');
-        if (tile) {
-            tile.querySelector('.cname').textContent = on ? T('od.unfavourite') : T('od.favourite');
-            tile.querySelector('.hintline').textContent = on ? T('od.unfavouriteHint') : T('od.favouriteHint');
-        }
+        updateProgrammeFavouriteButton(on);
         showToast(on ? T('fav.added') : T('fav.removed'), 2000);
     }
 
@@ -2011,13 +2073,13 @@
                 ? '<img src="' + escapeHtml(programme.image) + '" alt="">' : '') +
             '<div class="proginfo"><h2 class="progname">' + escapeHtml(programme.name) + '</h2>' +
             (programme.description ? '<p class="pdesc">' + escapeHtml(programme.description) + '</p>' : '') +
-            '<p class="note">' + escapeHtml(episodeCountText(programme)) + '</p></div></div>' +
+            '<p class="note">' + escapeHtml(episodeCountText(programme)) + '</p>' +
+            programmeFavouriteButton(programme) + '</div></div>' +
             seasons +
             (rows ? '<div class="episodes">' + rows + '</div>'
                 : '<p class="note">' + escapeHtml(T('od.noEpisodes')) + '</p>') +
             (more ? '<div class="grid">' + more + '</div>' : '') +
             '<div class="grid">' +
-            programmeFavouriteTile(programme) +
             actionTile('odback', T('action.backProgrammes'), T('hint.chooseOther')) + '</div>' +
             odAbout();
 
@@ -2664,6 +2726,7 @@
             star.textContent = on ? '★' : '☆';
             star.setAttribute('aria-label', on ? T('fav.channelRemove') : T('fav.channelAdd'));
         });
+        if (state.screen === 'live') refreshLiveFavourites();
         renderPlayerControls();
         showToast(on ? T('fav.added') : T('fav.removed'), 2000);
         return on;
@@ -2949,6 +3012,58 @@
     els.pscrub.addEventListener('click', function (event) {
         event.stopPropagation();
     });
+
+    // The TV sends a touch as an X mouse click (mousemove, mousedown, mouseup,
+    // click at one point), and some Electron builds deliver that without the
+    // pointer events above. Handle the mouse events as well; a duplicate seek
+    // to the same point is harmless.
+    els.pscrub.addEventListener('mousedown', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        setInputKind('pointer');
+        scrubbing = true;
+        scrubTo(event.clientX);
+    });
+    els.pscrub.addEventListener('mousemove', function (event) {
+        if (!scrubbing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        scrubTo(event.clientX);
+    });
+    ['mouseup', 'mouseleave'].forEach(function (name) {
+        els.pscrub.addEventListener(name, function () { scrubbing = false; });
+    });
+    els.pscrub.addEventListener('click', function (event) {
+        event.stopPropagation();
+        // A plain click that never produced a usable down event still seeks.
+        if (!scrubbing) scrubTo(event.clientX);
+    });
+
+    // Moving the mouse over the scrub bar brings the overlay back; while it is
+    // over the overlay, the four-second release must not take the bar away
+    // just as the click arrives. A click elsewhere on the video still toggles
+    // the overlay, as before.
+    function overScrubBand(event) {
+        var rect = els.pscrub.getBoundingClientRect();
+        if (!rect.width || !rect.height) return false;
+        var slack = Math.max(24, rect.height);
+        return event.clientX >= rect.left && event.clientX <= rect.right &&
+            event.clientY >= rect.top - slack && event.clientY <= rect.bottom + slack;
+    }
+    function hoverOverlay(event) {
+        if (state.screen !== 'player') return;
+        if (!state.overlay) {
+            if (overScrubBand(event)) setOverlay(true);
+            return;
+        }
+        if (event && els.poverlay.contains(event.target)) clearOverlayHide();
+    }
+    els.player.addEventListener('pointermove', hoverOverlay);
+    els.player.addEventListener('mousemove', hoverOverlay);
+    els.poverlay.addEventListener('pointerenter', function () { clearOverlayHide(); });
+    els.poverlay.addEventListener('pointerleave', function () { if (state.overlay) armOverlayHide(); });
+    els.poverlay.addEventListener('mouseenter', function () { clearOverlayHide(); });
+    els.poverlay.addEventListener('mouseleave', function () { if (state.overlay) armOverlayHide(); });
 
     document.addEventListener('click', function (event) {
         if (event.target.closest && event.target.closest('.backchip, .playerback')) return;

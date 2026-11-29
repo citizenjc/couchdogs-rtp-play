@@ -95,8 +95,6 @@
         'od.favourites': 'Favoritos',
         'od.favourite': 'Adicionar aos favoritos',
         'od.unfavourite': 'Remover dos favoritos',
-        'od.favouriteHint': 'Marcar este programa',
-        'od.unfavouriteHint': 'Já está nos favoritos',
         'od.emptyFavourites': 'Ainda não há programas favoritos. Abra um programa e escolha Adicionar aos favoritos.',
         'fav.added': 'Adicionado aos favoritos.',
         'fav.removed': 'Removido dos favoritos.',
