@@ -110,9 +110,10 @@ async function open(browser, server, options) {
     await page.addInitScript(() => {
         window.rtp = { get: (url) => window.__nodeGet(url), quit: () => Promise.resolve(), test: true };
     });
+    if (options.smooth) await page.addInitScript('window.__smooth = true;');
     await page.addInitScript(`(function(){
         var s = document.createElement('style');
-        s.textContent = '*{transition:none !important;scroll-behavior:auto !important}';
+        s.textContent = '*{transition:none !important;' + (window.__smooth ? '' : 'scroll-behavior:auto !important') + '}';
         document.addEventListener('DOMContentLoaded', function(){ document.head.appendChild(s); });
     })();`);
     if (options.now) await page.clock.setFixedTime(new Date(options.now));

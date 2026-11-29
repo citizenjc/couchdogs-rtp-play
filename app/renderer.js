@@ -538,6 +538,7 @@
 
     function setNav(name) {
         updateBackChip();
+        els.view.classList.remove('fill');
         var section = name === 'programme' ? 'ondemand' : name;
         Array.prototype.forEach.call(els.nav.querySelectorAll('.navchip'), function (chip) {
             chip.classList.toggle('sel', chip.dataset.nav === section);
@@ -1057,6 +1058,7 @@
             '<div class="odrail">' + categories.map(odCategoryChip).join('') + '</div>' +
             '<div class="odbrowse">' +
             '<div class="letters">' + letters.map(odLetterChip).join('') + '</div>' + grid + '</div></div>' + odAbout();
+        els.view.classList.add('fill');
 
         var keep = state.od.programmeKey &&
             findByData('[data-odprogramme]', 'odprogramme', state.od.programmeKey);

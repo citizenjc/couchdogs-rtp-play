@@ -18,6 +18,10 @@
     --dim: #A3A6B0;
     --bar: 10vh;
     --top: 12vh;
+    /* Every scrolling list keeps this much room inside its edge: the ring,
+       its offset and the 5% a focused card grows by. A scroll container clips
+       whatever pokes out, so the room is padding, not margin. */
+    --room: 2.2vh;
 }
 * { box-sizing: border-box; }
 * {
@@ -122,14 +126,21 @@ main {
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 1.2vh 4vw 3vh;
+    padding: var(--room) 4vw 3vh;
     scrollbar-width: none;
     scroll-behavior: smooth;
+}
+/* Programas: the page does not scroll, its two lists do. */
+main.fill {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 0;
 }
 main::-webkit-scrollbar { display: none; }
 
 /* Touch and wheel scrolling for the page and the Guide columns. */
-main, .rail, .programmes {
+main, .rail, .programmes, .odrail, .odgrid {
     touch-action: pan-y;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
@@ -235,7 +246,8 @@ main, .rail, .programmes {
     gap: 1.2vh;
     min-height: 0;
     overflow-y: auto;
-    padding-right: .8vh;
+    padding: var(--room);
+    margin-left: calc(-1 * var(--room));
     scrollbar-width: none;
 }
 .rail::-webkit-scrollbar { display: none; }
@@ -261,8 +273,7 @@ main, .rail, .programmes {
     gap: 1vh;
     min-height: 0;
     overflow-y: auto;
-    padding-right: .8vh;
-    padding-bottom: 2vh;
+    padding: var(--room);
     scrollbar-width: none;
 }
 .programmes::-webkit-scrollbar { display: none; }
@@ -292,12 +303,23 @@ main, .rail, .programmes {
 
 /* On demand: a category rail, a letter filter, programme cards and episodes. */
 .od {
+    flex: 1;
     display: grid;
     grid-template-columns: minmax(18vw, 24vw) 1fr;
     gap: 2.6vw;
     min-height: 0;
 }
-.odrail { display: flex; flex-direction: column; gap: 1vh; padding-bottom: 4vh; }
+.odrail {
+    display: flex;
+    flex-direction: column;
+    gap: 1vh;
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--room);
+    margin-left: calc(-1 * var(--room));
+    scrollbar-width: none;
+}
+.odrail::-webkit-scrollbar, .odgrid::-webkit-scrollbar { display: none; }
 .odcat {
     padding: 1.3vh 2vh;
     border-radius: 1.2vh;
@@ -311,8 +333,8 @@ main, .rail, .programmes {
 }
 .odcat.sel { background: #18294c; }
 .odcat.focus { outline-color: var(--focus); transform: scale(1.02); }
-.odbrowse { min-width: 0; }
-.letters { display: flex; flex-wrap: wrap; gap: .8vh; margin: 0 0 2vh; }
+.odbrowse { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.letters { flex: none; display: flex; flex-wrap: wrap; gap: .8vh; margin: 0 0 1vh; padding: 0 var(--room); }
 .letter {
     min-width: 4.4vh;
     padding: .9vh 1.1vh;
@@ -338,7 +360,15 @@ main, .rail, .programmes {
 }
 .season.sel { color: var(--text); background: #18294c; }
 .season.focus { outline-color: var(--focus); transform: scale(1.04); color: var(--text); }
-.odgrid { grid-template-columns: repeat(4, 1fr); }
+.odgrid {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: repeat(4, 1fr);
+    align-content: start;
+    overflow-y: auto;
+    padding: var(--room);
+    scrollbar-width: none;
+}
 @media (max-width: 900px) { .odgrid { grid-template-columns: repeat(2, 1fr); } }
 .ptile {
     display: flex;
