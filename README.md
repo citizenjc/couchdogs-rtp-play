@@ -8,11 +8,13 @@ does: no proxy, no DRM, no account and no bundled catalogue or guide data.
 The app has five screens. **Live** is a grid of RTP's TV and radio channels
 with the current and next programme. **Guide** shows one channel at a time,
 today and the next two days. **On demand** lists RTP Play's programmes by
-recent items and category, with a letter filter. **Programme** shows one
-programme's description and episodes. **Player** goes fullscreen with channel
-up/down and number keys for live, an info overlay for both, and B always goes
-back. Arrows/Enter/Escape and the Gamepad API (the virtual Xbox pad Couchdogs
-gives each app) drive the same focus ring.
+recent items and category, with a letter filter that only shows letters in
+the loaded list. **Programme** shows one programme's description, its season
+chips and its episodes, with a way to load older episodes. **Player** goes
+fullscreen with channel up/down and number keys for live, an info overlay for
+both, play/pause and seek for on demand, and B always goes back.
+Arrows/Enter/Escape and the Gamepad API (the virtual Xbox pad Couchdogs gives
+each app) drive the same focus ring.
 
 The app plays RTP's clear streams. It has no DRM: a protected (Widevine or
 FairPlay) episode says so when chosen and B returns to the programme, rather
@@ -73,8 +75,8 @@ what it returns. The app reads:
 | Clear live HLS | `let hls_url` on `/play/direto/<key>` | All channels except RTP1/RTP2 are clear. RTP Notícias uses the DVR path, radio uses `/liveradio/`. |
 | Guide | `https://www.rtp.pt/EPG/json/rtp-channels-page/list-grid/tv/<id>/<D-M-YYYY>/lis` | RTP's own EPG JSON, 8 channels, today and the next days. Channel ids are not the page's ids; see `EPG_IDS` in `rtp.js`. |
 | RTP1/RTP2 | `smil:rtp1HD.smil` and `smil:rtp2.smil` | The site's own RTP1/RTP2 HLS is FairPlay and the DASH is Widevine. These older clear renditions still answer; they are undocumented, so the app health-checks the master playlist and shows "This channel is not available right now" instead of a blank player. |
-| On-demand catalogue | `https://www.rtp.pt/play/programas` and `/play/programas/<category>/canal` | Listings are server-rendered cards, one per episode (`/play/p<id>/e<epid>/<slug>`). The first card per programme becomes its catalogue entry; categories come from the same page. |
-| Programme and episodes | `https://www.rtp.pt/play/p<id>/<slug>` | `<h1>`, description, image and the episode cards. The page lists the current season's latest episodes. |
+| On-demand catalogue | `https://www.rtp.pt/play/programas` and `/play/programas/<category>/canal` | Listings are server-rendered cards, one per episode (`/play/p<id>/e<epid>/<slug>`). The programme name comes from the slug, and each programme appears once even when two seasons use different p-ids. |
+| Programme and episodes | `https://www.rtp.pt/play/p<id>/<slug>` | `<h1>`, description, image, the season `<select>` and the current season's episode cards. `/play/bg_l_ep/` returns the next page, keyed by the page's `last_id`. Radio pages use podcast cards with their own titles and dates. |
 | On-demand stream | `https://www.rtp.pt/play/p<id>/e<epid>/<slug>` | The inline player config holds the stream URL: `hls` for clear video, `fps` + `dash` for FairPlay/Widevine, or a plain MP3 for radio. |
 
 Requests carry a normal Chrome user agent and `Referer: https://www.rtp.pt/play/direto`.
@@ -87,13 +89,19 @@ page each time it starts a stream rather than caching a stream URL.
 On demand uses the same data path. The catalogue and programme pages are read
 when selected; an episode page is read only when an episode is chosen, because
 the stream URL and the DRM flag live there. The catalogue shows RTP's first
-page for Recent and for each category (about twelve entries), and a programme
-shows the current season's first page of episodes; the site's infinite scroll
-is not implemented. Clear video goes through the same
-hls.js player, and a radio episode is a plain MP3 in the same video element.
-The parser takes the last real player block on the page: RTP pages also carry
-older, commented-out configs. Stream URLs must be https on `rtp.pt`, and the
-last check before playback refuses anything else.
+page for Recent and for each category, and the letter row only offers letters
+that occur in that list. A programme shows its season chips and the current
+season's first page of episodes; "Load older episodes" follows the page's
+`last_id` for the next page, so a daily news archive is reachable without a
+mouse. The count says how many episodes are loaded and, when RTP publishes it,
+the real total, for example "Showing 12 of 327 episodes". Clear video goes
+through the same hls.js player, and a radio episode is a plain MP3 in the same
+video element. On demand, A pauses or resumes and Left/Right seek back ten or
+forward thirty seconds, with the position in the overlay. The parser takes the
+last real player block on the page, cut at its own closing brace: RTP pages
+also carry older, commented-out configs and a later block must not override
+the one being played. Stream URLs must be https on `rtp.pt`, and the last
+check before playback refuses anything else.
 
 An episode marked `drm: true` (or carrying `fps` / `drm-dash` URLs) is not
 attempted. The player says "This one needs protected playback, not supported
@@ -103,7 +111,8 @@ episodes found 7 clear (news and a few kids/sport items) and 16 protected
 That is RTP's choice of DRM, not something this app bundles or bypasses.
 
 The app never bundles channels, programmes, logos, guide data or keys. It
-fetches once per screen and caches the guide for the session; it does not poll.
+fetches once per screen and caches a list for ten minutes and the guide for
+the session; it does not poll.
 
 ### Maintenance
 

@@ -136,7 +136,7 @@
 
     function rangeText(programme) {
         return programme.end
-            ? timeText(programme.start) + '–' + timeText(programme.end)
+            ? timeText(programme.start) + ' - ' + timeText(programme.end)
             : timeText(programme.start);
     }
 
@@ -265,7 +265,7 @@
             setHints([['A / Enter', 'Play / pause'], ['← →', 'Seek'], ['B / Esc', 'Back']]);
             return;
         }
-        setHints([['A / Enter', 'Info'], ['B / Esc', 'Back'], ['LB / RB', 'Channel'], ['1–9', 'Jump']]);
+        setHints([['A / Enter', 'Info'], ['B / Esc', 'Back'], ['LB / RB', 'Channel'], ['1-9', 'Jump']]);
     }
 
     function ondemandHints() {
@@ -570,7 +570,7 @@
             '<h2 class="group">On demand</h2>' +
             '<p class="note">' + escapeHtml(text) + '</p>' +
             '<div class="grid">' +
-            actionTile('odretry', 'Try again', 'Fetch the programme list once more') +
+            actionTile('odretry', 'Try again', 'Fetch this list again') +
             '</div>' + odAbout();
         setFocus(els.view.querySelector('[data-action="odretry"]'), false);
     }
