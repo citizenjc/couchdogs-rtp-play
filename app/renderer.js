@@ -125,6 +125,7 @@
         pnow: document.getElementById('pnow'),
         pnext: document.getElementById('pnext'),
         pmessage: document.getElementById('pmessage'),
+        pcontrols: document.getElementById('pcontrols'),
         toast: document.getElementById('toast')
     };
 
@@ -164,9 +165,16 @@
     }
 
     function focusables() {
-        // The player covers the page behind it; only its own message buttons
-        // take focus while it is open.
-        var scope = state.screen === 'player' ? els.pmessage : document.getElementById('app');
+        // The player covers the page behind it. A message owns focus; with no
+        // message only the visible playback controls are reachable.
+        var scope;
+        if (state.screen === 'player') {
+            if (els.pmessage.classList.contains('show')) scope = els.pmessage;
+            else if (state.overlay) scope = els.poverlay;
+            else return [];
+        } else {
+            scope = document.getElementById('app');
+        }
         return Array.prototype.slice.call(scope.querySelectorAll('[data-focus]')).filter(visible);
     }
 
@@ -1232,6 +1240,7 @@
         els.player.classList.add('on');
         els.player.setAttribute('aria-hidden', 'false');
         setNav(null);
+        renderPlayerControls();
         playerHints();
         hideMessage();
         setOverlay(true);
@@ -1466,6 +1475,7 @@
         if (state.screen !== 'player') state.returnScreen = state.screen;
         state.screen = 'player';
         state.playerKind = 'ondemand';
+        renderPlayerControls();
         state.od.episodeKey = path;
         var programme = state.od.programme;
         state.playerEpisode = {
@@ -1531,7 +1541,26 @@
             armOverlayHide();
         } else {
             clearOverlayHide();
+            if (state.focused && els.poverlay.contains(state.focused)) clearFocus();
         }
+    }
+
+    function renderPlayerControls() {
+        if (state.playerKind !== 'ondemand') {
+            els.pcontrols.innerHTML = '';
+            els.pcontrols.classList.remove('show');
+            return;
+        }
+        els.pcontrols.innerHTML =
+            '<div class="pcontrol" data-focus data-region="playerControls" data-paction="back">' +
+            escapeHtml(T('action.back')) + '</div>' +
+            '<div class="pcontrol" data-focus data-region="playerControls" data-paction="seekback">' +
+            escapeHtml(T('player.replay10')) + '</div>' +
+            '<div class="pcontrol" data-focus data-region="playerControls" data-paction="playpause">' +
+            escapeHtml(T('hint.playPause')) + '</div>' +
+            '<div class="pcontrol" data-focus data-region="playerControls" data-paction="seekforward">' +
+            escapeHtml(T('player.forward30')) + '</div>';
+        els.pcontrols.classList.add('show');
     }
 
     function renderPlayerOverlay() {
@@ -1580,6 +1609,9 @@
             return;
         }
         if (action === 'back') { leavePlayer(); return; }
+        if (action === 'seekback') { seekBy(-10); return; }
+        if (action === 'playpause') { togglePlayback(); return; }
+        if (action === 'seekforward') { seekBy(30); return; }
     }
 
     function leavePlayer() {
@@ -1628,6 +1660,10 @@
                 activate(state.focused);
                 return;
             }
+            if (state.focused && state.focused.dataset.paction) {
+                activate(state.focused);
+                return;
+            }
             if (state.playerKind === 'ondemand') {
                 togglePlayback();
                 return;
@@ -1653,6 +1689,11 @@
         if (state.screen === 'player' && key.indexOf('Arrow') === 0) showPlayerOverlay();
         if (state.screen === 'player' && state.playerKind === 'live' && /^[1-9]$/.test(key)) {
             jumpToNumber(key);
+            event.preventDefault();
+            return;
+        }
+        if (playerControlFocused() && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+            moveFocus(key === 'ArrowLeft' ? 'left' : 'right');
             event.preventDefault();
             return;
         }
@@ -1682,9 +1723,28 @@
         else if (key === 'i' || key === 'I') { if (state.screen === 'player') toggleOverlay(); event.preventDefault(); }
     });
 
+    document.addEventListener('pointerdown', function () {
+        setInputKind('pointer');
+    }, true);
+
+    Array.prototype.forEach.call(document.querySelectorAll('.backbtn'), function (button) {
+        button.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            setInputKind('pointer');
+            back();
+        });
+    });
+
     document.addEventListener('click', function (event) {
+        if (event.target.closest && event.target.closest('.backbtn')) return;
         var node = event.target.closest ? event.target.closest('[data-focus]') : null;
-        if (!node) return;
+        if (!node) {
+            if (state.screen === 'player' && !els.pmessage.classList.contains('show')) {
+                setOverlay(!state.overlay);
+            }
+            return;
+        }
         setFocus(node);
         activate(node);
     });
@@ -1711,8 +1771,8 @@
         }
         else if (index === 12) moveFocus('up');
         else if (index === 13) moveFocus('down');
-        else if (index === 14) { if (ondemandActive()) seekBy(-10); else moveFocus('left'); }
-        else if (index === 15) { if (ondemandActive()) seekBy(30); else moveFocus('right'); }
+        else if (index === 14) { if (ondemandActive() && !playerControlFocused()) seekBy(-10); else moveFocus('left'); }
+        else if (index === 15) { if (ondemandActive() && !playerControlFocused()) seekBy(30); else moveFocus('right'); }
     }
 
     function pollGamepads() {
@@ -1736,7 +1796,10 @@
                 if (direction !== gamepad.axisDirection || now - gamepad.axisAt > 360) {
                     gamepad.axisDirection = direction;
                     gamepad.axisAt = now;
-                    if (ondemandActive() && (direction === 'left' || direction === 'right')) {
+                    setInputKind('pad');
+                    if (state.screen === 'player') showPlayerOverlay();
+                    if (ondemandActive() && !playerControlFocused() &&
+                            (direction === 'left' || direction === 'right')) {
                         seekBy(direction === 'left' ? -10 : 30);
                     } else {
                         moveFocus(direction);

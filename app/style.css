@@ -423,6 +423,21 @@ main::-webkit-scrollbar { display: none; }
 #poverlay.show { opacity: 1; visibility: visible; }
 #pnow { font: 700 4.4vh/1.15 Quicksand, system-ui, sans-serif; }
 #pnext { margin-top: 1.2vh; color: var(--dim); font-size: 2.4vh; }
+/* On-demand playback controls inside the overlay, tappable and pad-focusable. */
+#pcontrols { display: none; flex-wrap: wrap; gap: 2vh; margin-top: 2vh; }
+#pcontrols.show { display: flex; }
+.pcontrol {
+    padding: 1.4vh 2.4vh;
+    border-radius: 1vh;
+    background: rgba(19, 32, 61, .94);
+    color: var(--text);
+    font: 700 2.2vh Quicksand, system-ui, sans-serif;
+    outline: .5vh solid transparent;
+    outline-offset: -.5vh;
+    transition: outline-color .12s, transform .12s;
+}
+.pcontrol.focus { outline-color: var(--focus); transform: scale(1.04); }
+
 #poverlay .about { margin-top: 1.2vh; }
 #pmessage {
     position: absolute;
