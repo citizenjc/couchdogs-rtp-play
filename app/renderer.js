@@ -117,6 +117,7 @@
     var els = {
         view: document.getElementById('view'),
         nav: document.getElementById('nav'),
+        backchip: document.getElementById('backchip'),
         clock: document.getElementById('clock'),
         hints: document.getElementById('hints'),
         player: document.getElementById('player'),
@@ -380,7 +381,23 @@
 
     // ----- hints and navigation ---------------------------------------------
 
+    // One level back exists on a programme page and on a Guide programme's
+    // details. The three top-level screens have none: leaving the app from
+    // touch is the console's own menu badge.
+    function canGoBack() {
+        if (state.screen === 'programme') return true;
+        if (state.screen === 'guide' && state.guideDetail) return true;
+        return false;
+    }
+
+    function updateBackChip() {
+        els.backchip.classList.toggle('on', canGoBack());
+        els.player.classList.toggle('ovl', state.overlay);
+        els.player.classList.toggle('msg', els.pmessage.classList.contains('show'));
+    }
+
     function setHints(items) {
+        updateBackChip();
         els.hints.innerHTML = items.map(function (item) {
             return '<span class="hint"><span class="key">' + escapeHtml(item[0]) +
                 '</span>' + escapeHtml(item[1]) + '</span>';
@@ -444,6 +461,7 @@
     }
 
     function setNav(name) {
+        updateBackChip();
         var section = name === 'programme' ? 'ondemand' : name;
         Array.prototype.forEach.call(els.nav.querySelectorAll('.navchip'), function (chip) {
             chip.classList.toggle('sel', chip.dataset.nav === section);
@@ -689,6 +707,7 @@
 
     function showGuideDetails(programme, index) {
         state.guideDetail = { programme: programme, index: index };
+        updateBackChip();
         var panel = document.getElementById('programmes');
         if (!panel) return;
         panel.innerHTML =
@@ -708,6 +727,7 @@
     function closeGuideDetails() {
         var index = state.guideDetail ? state.guideDetail.index : null;
         state.guideDetail = null;
+        updateBackChip();
         state.guideFocusIndex = index;
         loadGuidePanel();
     }
@@ -719,6 +739,7 @@
         var hadFocus = !!(state.focused && panel.contains(state.focused));
         var key = state.guideKey;
         state.guideDetail = null;
+        updateBackChip();
         panel.innerHTML = '<p class="note">' + escapeHtml(T('loading.guide')) + '</p>';
 
         loadGuide(key, state.guideDay).then(function (guide) {
@@ -1454,6 +1475,7 @@
     function showMessage(text, options) {
         options = options || {};
         els.pmessage.classList.add('show');
+        updateBackChip();
         els.pmessage.querySelector('h2').textContent = text;
         var detail = els.pmessage.querySelector('p');
         if (detail) detail.textContent = options.detail || '';
@@ -1467,6 +1489,7 @@
 
     function hideMessage() {
         els.pmessage.classList.remove('show');
+        updateBackChip();
         clearFocus();
     }
 
@@ -1536,6 +1559,7 @@
     function setOverlay(show) {
         state.overlay = !!show;
         els.poverlay.classList.toggle('show', state.overlay);
+        updateBackChip();
         if (state.overlay && state.screen === 'player') {
             renderPlayerOverlay();
             armOverlayHide();
@@ -1652,6 +1676,7 @@
     function setInputKind(kind) {
         state.inputKind = kind;
         document.body.classList.toggle('pointer', kind === 'pointer');
+        updateBackChip();
     }
 
     function ok() {
@@ -1727,7 +1752,7 @@
         setInputKind('pointer');
     }, true);
 
-    Array.prototype.forEach.call(document.querySelectorAll('.backbtn'), function (button) {
+    Array.prototype.forEach.call(document.querySelectorAll('.backchip, .playerback'), function (button) {
         button.addEventListener('click', function (event) {
             event.preventDefault();
             event.stopPropagation();
@@ -1737,7 +1762,7 @@
     });
 
     document.addEventListener('click', function (event) {
-        if (event.target.closest && event.target.closest('.backbtn')) return;
+        if (event.target.closest && event.target.closest('.backchip, .playerback')) return;
         var node = event.target.closest ? event.target.closest('[data-focus]') : null;
         if (!node) {
             if (state.screen === 'player' && !els.pmessage.classList.contains('show')) {
@@ -1869,6 +1894,18 @@
         if (state.playerKind === 'ondemand') episodeUnavailable();
         else unavailable();
     });
+
+    // The browser checks (scripts/browser) drive the real screens through a fake
+    // bridge that sets rtp.test. The real Electron bridge never has it.
+    if (window.rtp && window.rtp.test) {
+        window.__rtpApp = {
+            state: state,
+            focusables: focusables,
+            setFocus: setFocus,
+            moveFocus: moveFocus,
+            showScreen: showScreen
+        };
+    }
 
     tick();
     setInterval(tick, 15000);

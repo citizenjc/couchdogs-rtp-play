@@ -10,10 +10,10 @@
 <body>
 <div id="app">
     <header>
-        <div id="backbtn" class="backbtn" role="button" aria-label="Voltar">‹</div>
         <span id="mark" aria-hidden="true"><i></i></span>
         <h1>RTP Play</h1>
         <nav id="nav">
+            <div id="backchip" class="backchip" role="button" aria-label="Voltar">‹</div>
             <div class="navchip" data-focus data-region="nav" data-nav="live" data-text="nav.live">Direto</div>
             <div class="navchip" data-focus data-region="nav" data-nav="guide" data-text="nav.guide">Guia</div>
             <div class="navchip" data-focus data-region="nav" data-nav="ondemand" data-text="nav.ondemand">A pedido</div>
@@ -33,7 +33,7 @@
 
 <section id="player" aria-hidden="true">
     <video id="video" playsinline></video>
-    <div id="pback" class="backbtn playerback" role="button" aria-label="Voltar">‹</div>
+    <div id="pback" class="playerback" role="button" aria-label="Voltar">‹</div>
     <div id="poverlay">
         <div id="pnow"></div>
         <div id="pnext"></div>

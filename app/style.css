@@ -68,7 +68,7 @@ h1 {
     font: 700 4vh/1 Quicksand, system-ui, sans-serif;
     letter-spacing: .1vh;
 }
-#nav { display: flex; gap: 1.2vh; margin-left: 1vw; }
+#nav { position: relative; display: flex; gap: 1.2vh; margin-left: 10vh; }
 .navchip {
     padding: 1.2vh 2.4vh;
     border-radius: 1vh;
@@ -87,29 +87,32 @@ h1 {
     font-variant-numeric: tabular-nums;
 }
 
-/* Pointer-only back control. A phone shows it after a tap; the next pad or
-   keyboard press hides it again. */
+/* Pointer-only back chip. It appears left of the tabs only in pointer mode
+   and only when there is a level to go back to; the logo is never touched,
+   and a pad or keyboard press hides it for good. It is absolutely placed so
+   the tabs do not shift when it comes and goes. */
 header { position: relative; }
-.backbtn {
+.backchip, .playerback {
     display: none;
-    position: absolute;
     align-items: center;
     justify-content: center;
-    width: 7.2vh;
-    height: 7.2vh;
-    border-radius: 50%;
+    width: 6.6vh;
+    height: 6.6vh;
+    border-radius: 1.2vh;
     background: var(--tile);
     color: var(--text);
     font: 700 5vh/1 Quicksand, system-ui, sans-serif;
-    z-index: 12;
 }
-.pointer .backbtn { display: flex; }
-.pointer #mark { visibility: hidden; }
-#backbtn { left: 4vw; top: 2.4vh; }
-.playerback { left: 2vw; top: 2vh; }
-/* The header's button sits above everything (z-index 12), so it would show
-   through the full-screen player beside the player's own one. */
-body:has(#player.on) #backbtn { display: none; }
+.backchip {
+    position: absolute;
+    right: 100%;
+    top: 50%;
+    margin: -3.3vh 1.2vh 0 0;
+}
+.pointer .backchip.on { display: flex; }
+/* Over the player it shows with the overlay and goes with it. */
+.playerback { position: absolute; left: 2vw; top: 2vh; z-index: 12; }
+.pointer #player.ovl:not(.msg) .playerback { display: flex; }
 
 /* The page under the header. It scrolls; focus brings an item into view. */
 main {
