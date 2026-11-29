@@ -407,7 +407,7 @@
     }
 
     function liveHints() {
-        setHints([['A / Enter', T('hint.watch')], ['←↑↓→', T('hint.move')], ['LB / RB', T('hint.page')], ['g', T('hint.guide')], ['B / Esc', T('hint.quit')]]);
+        setHints([['A', T('hint.watch')], ['←↑↓→', T('hint.move')], ['LB / RB', T('hint.page')], ['B', T('hint.quit')]]);
     }
 
     function guideHints() {
@@ -416,22 +416,22 @@
 
     function playerHints() {
         if (state.playerKind === 'ondemand') {
-            setHints([['A / Enter', T('hint.playPause')], ['← →', T('hint.seek')], ['Y', T('hint.info')], ['B / Esc', T('hint.back')]]);
+            setHints([['A', T('hint.playPause')], ['← →', T('hint.seek')], ['Y', T('hint.info')], ['B', T('hint.back')]]);
             return;
         }
-        setHints([['A / Enter', T('hint.info')], ['B / Esc', T('hint.back')], ['LB / RB', T('hint.channel')], ['1-9', T('hint.jump')]]);
+        setHints([['A', T('hint.info')], ['LB / RB', T('hint.channel')], ['B', T('hint.back')]]);
     }
 
     function ondemandHints() {
-        setHints([['A / Enter', T('hint.open')], ['←↑↓→', T('hint.move')], ['LB / RB', T('hint.page')], ['B / Esc', T('hint.live')]]);
+        setHints([['A', T('hint.open')], ['←↑↓→', T('hint.move')], ['LB / RB', T('hint.page')], ['B', T('hint.live')]]);
     }
 
     function programmeHints() {
-        setHints([['A / Enter', T('hint.choose')], ['←↑↓→', T('hint.move')], ['LB / RB', T('hint.page')], ['B / Esc', T('hint.programmes')]]);
+        setHints([['A', T('hint.choose')], ['←↑↓→', T('hint.move')], ['LB / RB', T('hint.page')], ['B', T('hint.programmes')]]);
     }
 
     function messageHints() {
-        setHints([['A / Enter', T('hint.choose')], ['B / Esc', T('hint.back')]]);
+        setHints([['A', T('hint.choose')], ['B', T('hint.back')]]);
     }
 
     function setNav(name) {
@@ -1734,7 +1734,7 @@
 
     function boot() {
         applyStaticText();
-        setHints([['←↑↓→', T('hint.move')], ['A / Enter', T('hint.watch')]]);
+        setHints([['←↑↓→', T('hint.move')], ['A', T('hint.watch')]]);
         els.view.innerHTML = '<p class="note">' + escapeHtml(T('loading.channels')) + '</p>';
         bridge.get(RTP.ORIGIN + '/play/direto').then(function (html) {
             var channels = RTP.parseChannels(html);
