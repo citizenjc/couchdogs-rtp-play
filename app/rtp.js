@@ -506,7 +506,10 @@
 
     function decodeFileField(text) {
         var parts = [];
-        var re = /(\w+)\s*:\s*(atob\(\s*decodeURIComponent\((\[.*?\])\s*\.join\(""\)\)|"([^"]*)")/g;
+        // The page can wrap the chunk array over several lines. `.` does not
+        // match a newline, so use a class that does; otherwise the field
+        // silently decodes to '' and the episode looks unavailable.
+        var re = /(\w+)\s*:\s*(atob\(\s*decodeURIComponent\((\[[\s\S]*?\])\s*\.join\(""\)\)|"([^"]*)")/g;
         var m;
         while ((m = re.exec(text || ''))) {
             var value = m[3] ? decodeBase64Chunks(m[3]) : m[4];
@@ -534,7 +537,7 @@
             return fields;
         }
         if (text.indexOf('atob') === 0) {
-            var m = /atob\(\s*decodeURIComponent\((\[.*?\])\s*\.join\(""\)\)/.exec(text);
+            var m = /atob\(\s*decodeURIComponent\((\[[\s\S]*?\])\s*\.join\(""\)\)/.exec(text);
             return m ? { url: decodeBase64Chunks(m[1]) } : {};
         }
         if (text.charAt(0) === '"') return { url: text.slice(1, -1) };

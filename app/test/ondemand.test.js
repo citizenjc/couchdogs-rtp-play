@@ -116,6 +116,24 @@ test('a clear episode with an inline hls string parses without a var f', () => {
     assert.equal(episode.dash, '');
 });
 
+test('a chunk array split over lines still decodes, with fps and hls together', () => {
+    const html = `<script>
+        var f = {
+            hls : atob(decodeURIComponent([
+                "aHR0cHM6Ly9zdHJlYW1pbmctdm9k",
+                "LnJ0cC5wdC9obHMvdGVzdC9tYXN0ZXIubTN1OA=="
+            ].join(""))),
+            fps : "https://streaming-vod.rtp.pt/drm-fps/test/master.m3u8"
+        };
+        new RTPPlayer({ file: f, drm: false, mediaType: "video" });
+    </script>`;
+    const episode = RTP.parseEpisode(html);
+
+    assert.equal(episode.hls, 'https://streaming-vod.rtp.pt/hls/test/master.m3u8');
+    assert.match(episode.fps, /drm-fps/);
+    assert.equal(episode.drm, true);
+});
+
 test('a protected URL is treated as DRM even if the page says false', () => {
     const html = `<script>
         var f = {hls : "https://streaming-vod.rtp.pt/drm-fps/x/master.m3u8"};
