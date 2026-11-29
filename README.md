@@ -25,6 +25,24 @@ recipe, icon and Dockerfile live in the
 [couchdogs-store](https://github.com/citizenjc/couchdogs-store) repo under
 `apps/rtp-play/`.
 
+## Focus and keys
+
+Focus is grouped into regions: the header tabs; the live grids; the guide's
+day tabs, channel rail and programme list; the on-demand category rail, letter
+row and programme grid; a programme's season chips and episode list; action
+tiles; and the player's message buttons. An arrow first moves to the nearest
+focusable in that direction inside the current region. At the region edge it
+crosses to the region next to it and lands on the item nearest the one it
+came from, or on the item last focused in that region. Horizontal moves only
+cross into a region whose vertical span overlaps the current item, so a
+right press from a card does not jump into the letter row. Vertical moves may
+fall back to the nearest region above or below.
+
+The Guide follows that model directly: days across the top, channels down the
+left, and the selected channel's programmes on the right. Up and Down move
+inside the rail or the programme list, Left and Right cross between them, and
+moving to a channel row loads its programmes for that day.
+
 ## Run it for development
 
 Without building anything:

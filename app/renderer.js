@@ -82,6 +82,7 @@
         videoStarted: false,
         overlay: false,
         focused: null,
+        focusMemory: {},
         todayKey: RTP.datePath(new Date()),
         playerKind: 'live',
         playerEpisode: null,
@@ -168,6 +169,10 @@
         state.focused = node && list.indexOf(node) >= 0 ? node : null;
         if (!state.focused) return;
         state.focused.classList.add('focus');
+        var region = regionOf(state.focused);
+        var peers = list.filter(function (item) { return regionOf(item) === region; });
+        var index = peers.indexOf(state.focused);
+        if (index >= 0) state.focusMemory[region] = index;
         if (scroll !== false) {
             try { state.focused.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* old engine */ }
         }
@@ -187,51 +192,115 @@
         state.focused = null;
     }
 
+    // Focusable items belong to a named region (nav, live, days, channels,
+    // programmes, odCategories, odLetters, odGrid, seasons, episodes,
+    // actions, player). Arrows stay in the region first; only at its edge do
+    // they move to the region next to it and land on the nearest item, or the
+    // item last focused there.
+    function regionOf(node) {
+        return node && node.dataset && node.dataset.region ? node.dataset.region : 'main';
+    }
+
+    function directionalInfo(from, rect, direction) {
+        var fx = from.left + from.width / 2;
+        var fy = from.top + from.height / 2;
+        var dx = (rect.left + rect.width / 2) - fx;
+        var dy = (rect.top + rect.height / 2) - fy;
+        var primary;
+        var secondary;
+        var cross;
+        if (direction === 'left') {
+            if (dx > -2) return null;
+            primary = -dx; secondary = Math.abs(dy);
+            cross = from.top < rect.bottom && from.bottom > rect.top;
+        } else if (direction === 'right') {
+            if (dx < 2) return null;
+            primary = dx; secondary = Math.abs(dy);
+            cross = from.top < rect.bottom && from.bottom > rect.top;
+        } else if (direction === 'up') {
+            if (dy > -2) return null;
+            primary = -dy; secondary = Math.abs(dx);
+            cross = from.left < rect.right && from.right > rect.left;
+        } else {
+            if (dy < 2) return null;
+            primary = dy; secondary = Math.abs(dx);
+            cross = from.left < rect.right && from.right > rect.left;
+        }
+        return { primary: primary, secondary: secondary, cross: cross, score: primary + secondary * 1.8 };
+    }
+
+    function scanDirection(current, nodes, direction, requireCross) {
+        var from = current.getBoundingClientRect();
+        var best = null;
+        var bestScore = Infinity;
+        nodes.forEach(function (node) {
+            if (node === current) return;
+            var info = directionalInfo(from, node.getBoundingClientRect(), direction);
+            if (!info || (requireCross && !info.cross)) return;
+            if (info.score < bestScore) { bestScore = info.score; best = node; }
+        });
+        return best;
+    }
+
+    function landingIn(current, members, direction) {
+        var region = regionOf(members[0]);
+        var remembered = state.focusMemory[region];
+        if (remembered != null && members[remembered]) return members[remembered];
+        var from = current.getBoundingClientRect();
+        var best = members[0] || null;
+        var bestCross = Infinity;
+        members.forEach(function (node) {
+            var rect = node.getBoundingClientRect();
+            var cross = (direction === 'left' || direction === 'right')
+                ? Math.abs((rect.top + rect.height / 2) - (from.top + from.height / 2))
+                : Math.abs((rect.left + rect.width / 2) - (from.left + from.width / 2));
+            if (cross < bestCross) { bestCross = cross; best = node; }
+        });
+        return best;
+    }
+
+    var REGION_NEIGHBORS = {
+        channels: { right: ['programmes'] },
+        programmes: { left: ['channels'] },
+        odGrid: { left: ['odCategories'] },
+        odCategories: { right: ['odGrid'] }
+    };
+
     function moveFocus(direction) {
         var list = focusables();
         if (!list.length) return;
         var current = state.focused && list.indexOf(state.focused) >= 0 ? state.focused : null;
         if (!current) { setFocus(list[0]); return; }
 
-        var from = current.getBoundingClientRect();
-        var fx = from.left + from.width / 2;
-        var fy = from.top + from.height / 2;
-        var best = null;
-        var bestScore = Infinity;
-        var fromTile = current.dataset.odprogramme !== undefined;
-
-        list.forEach(function (node) {
-            if (node === current) return;
-            // A programme tile moves sideways to another tile. Otherwise a
-            // card at the end of a row jumps up into the letter chips, which
-            // reads as focus being lost when the grid comes back.
-            if (fromTile && direction === 'right' && node.dataset.odprogramme === undefined) return;
-            if (fromTile && direction === 'left' && node.dataset.odletter !== undefined) return;
-            var r = node.getBoundingClientRect();
-            var x = r.left + r.width / 2;
-            var y = r.top + r.height / 2;
-            var dx = x - fx;
-            var dy = y - fy;
-            var primary;
-            var secondary;
-            if (direction === 'left') {
-                if (dx > -2) return;
-                primary = -dx; secondary = Math.abs(dy);
-            } else if (direction === 'right') {
-                if (dx < 2) return;
-                primary = dx; secondary = Math.abs(dy);
-            } else if (direction === 'up') {
-                if (dy > -2) return;
-                primary = -dy; secondary = Math.abs(dx);
-            } else {
-                if (dy < 2) return;
-                primary = dy; secondary = Math.abs(dx);
-            }
-            var score = primary + secondary * 1.8;
-            if (score < bestScore) { bestScore = score; best = node; }
+        var region = regionOf(current);
+        var same = list.filter(function (node) {
+            return node !== current && regionOf(node) === region;
         });
+        var best = scanDirection(current, same, direction, false);
+        if (best) { setFocus(best); return; }
 
-        if (best) setFocus(best);
+        // Known neighbours come first. This is what makes the Guide a grid:
+        // Right from any channel row enters the programme list even when the
+        // list is shorter than the rail.
+        var preferred = REGION_NEIGHBORS[region] && REGION_NEIGHBORS[region][direction];
+        if (preferred) {
+            for (var i = 0; i < preferred.length; i++) {
+                var members = list.filter(function (node) { return regionOf(node) === preferred[i]; });
+                if (members.length) {
+                    setFocus(landingIn(current, members, direction));
+                    return;
+                }
+            }
+        }
+
+        var others = list.filter(function (node) { return regionOf(node) !== region; });
+        var horizontal = direction === 'left' || direction === 'right';
+        var next = scanDirection(current, others, direction, horizontal);
+        if (!next && !horizontal) next = scanDirection(current, others, direction, false);
+        if (!next) return;
+        var otherRegion = regionOf(next);
+        var otherMembers = list.filter(function (node) { return regionOf(node) === otherRegion; });
+        setFocus(landingIn(current, otherMembers, direction) || next);
     }
 
     function activate(node) {
@@ -307,7 +376,7 @@
     function tileHtml(channel) {
         var nextDefault = RTP.hasGuide(channel.key) ? T('live.guideNext') :
             (channel.kind === 'radio' ? T('live.radio') : T('live.live'));
-        return '<div class="tile" data-focus data-key="' + escapeHtml(channel.key) + '" role="button">' +
+        return '<div class="tile" data-focus data-region="live" data-key="' + escapeHtml(channel.key) + '" role="button">' +
             '<span class="num">' + channel.number + '</span>' +
             '<div class="logo">' + (channel.logo
                 ? '<img src="' + escapeHtml(channel.logo) + '" alt="">' : '') + '</div>' +
@@ -318,7 +387,7 @@
     }
 
     function actionTile(action, title, hint) {
-        return '<div class="tile action" data-focus data-action="' + action + '" role="button">' +
+        return '<div class="tile action" data-focus data-region="actions" data-action="' + action + '" role="button">' +
             '<div class="cname">' + escapeHtml(title) + '</div>' +
             '<div class="hintline">' + escapeHtml(hint) + '</div></div>';
     }
@@ -419,7 +488,7 @@
 
     function chanRow(channel) {
         return '<div class="chan' + (channel.key === state.guideKey ? ' sel' : '') +
-            '" data-focus data-guide-key="' + escapeHtml(channel.key) + '" role="button">' +
+            '" data-focus data-region="channels" data-guide-key="' + escapeHtml(channel.key) + '" role="button">' +
             (channel.logo ? '<img src="' + escapeHtml(channel.logo) + '" alt="">' : '') +
             '<span class="cname">' + escapeHtml(channel.name) + '</span>' +
             '<span class="cnum">' + channel.number + '</span></div>';
@@ -455,7 +524,7 @@
         els.view.innerHTML =
             '<div class="tabs">' + [0, 1, 2].map(function (offset) {
                 return '<div class="day' + (offset === state.guideDay ? ' sel' : '') +
-                    '" data-focus data-day="' + offset + '" role="button">' +
+                    '" data-focus data-region="days" data-day="' + offset + '" role="button">' +
                     escapeHtml(guideDayLabel(offset)) + '</div>';
             }).join('') + '</div>' +
             '<div class="guide"><div class="rail">' + withGuide.map(chanRow).join('') + '</div>' +
@@ -535,7 +604,7 @@
             var next = RTP.nowNext(guide.programmes, new Date());
             panel.innerHTML = guide.programmes.map(function (programme) {
                 return '<div class="prow' + (programme === next.now ? ' current' : '') +
-                    '" data-focus data-guide-key="' + escapeHtml(key) + '" role="button">' +
+                    '" data-focus data-region="programmes" data-guide-key="' + escapeHtml(key) + '" role="button">' +
                     '<div class="ptime">' + escapeHtml(rangeText(programme)) + '</div>' +
                     '<div><div class="pname">' + escapeHtml(programme.name) + '</div>' +
                     (programme.description
@@ -562,14 +631,14 @@
 
     function odCategoryChip(category) {
         return '<div class="odcat' + (category.id === state.od.category ? ' sel' : '') +
-            '" data-focus data-odcat="' + escapeHtml(category.id) + '" role="button">' +
+            '" data-focus data-region="odCategories" data-odcat="' + escapeHtml(category.id) + '" role="button">' +
             escapeHtml(category.label) + '</div>';
     }
 
     function odLetterChip(letter) {
         var label = letter === 'All' ? T('od.all') : letter;
         return '<div class="letter' + (letter === state.od.letter ? ' sel' : '') +
-            '" data-focus data-odletter="' + escapeHtml(letter) + '" role="button">' +
+            '" data-focus data-region="odLetters" data-odletter="' + escapeHtml(letter) + '" role="button">' +
             escapeHtml(label) + '</div>';
     }
 
@@ -592,7 +661,7 @@
 
     function odProgrammeTile(programme) {
         var subtitle = programmeSubtitle(programme);
-        return '<div class="ptile" data-focus data-odprogramme="' + escapeHtml(programme.path) + '" role="button">' +
+        return '<div class="ptile" data-focus data-region="odGrid" data-odprogramme="' + escapeHtml(programme.path) + '" role="button">' +
             '<div class="poster">' + (programme.image
                 ? '<img src="' + escapeHtml(programme.image) + '" alt="">' : '') + '</div>' +
             '<div class="cname">' + escapeHtml(programme.name) + '</div>' +
@@ -854,7 +923,7 @@
 
     function odSeasonChip(season, current) {
         return '<div class="season' + (season.path === current ? ' sel' : '') +
-            '" data-focus data-odseason="' + escapeHtml(season.path) + '" role="button">' +
+            '" data-focus data-region="seasons" data-odseason="' + escapeHtml(season.path) + '" role="button">' +
             escapeHtml(season.label) + '</div>';
     }
 
@@ -867,7 +936,7 @@
         var title = episode.title || programmeName || T('od.episodeFallback', { date: episode.date || '' });
         var date = episode.date || '';
         var image = episode.image || programmeImage || '';
-        return '<div class="eprow" data-focus data-odeepisode="' + escapeHtml(episode.path) + '" role="button">' +
+        return '<div class="eprow" data-focus data-region="episodes" data-odeepisode="' + escapeHtml(episode.path) + '" role="button">' +
             '<div class="ptime">' + escapeHtml(date) + '</div>' +
             '<div class="thumb">' + (image
                 ? '<img src="' + escapeHtml(image) + '" alt="">' : '') + '</div>' +
@@ -886,7 +955,7 @@
     function moreEpisodesTile() {
         var title = state.od.moreBusy ? T('loading.older') : T('od.loadOlder');
         var hint = state.od.moreError ? T('od.pageError') : T('od.addPage');
-        return '<div class="tile action" data-focus data-odmore="1" role="button">' +
+        return '<div class="tile action" data-focus data-region="actions" data-odmore="1" role="button">' +
             '<div class="cname">' + escapeHtml(title) + '</div>' +
             '<div class="hintline">' + escapeHtml(hint) + '</div></div>';
     }

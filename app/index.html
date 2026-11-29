@@ -13,9 +13,9 @@
         <span id="mark" aria-hidden="true"><i></i></span>
         <h1>RTP Play</h1>
         <nav id="nav">
-            <div class="navchip" data-focus data-nav="live" data-text="nav.live">Direto</div>
-            <div class="navchip" data-focus data-nav="guide" data-text="nav.guide">Guia</div>
-            <div class="navchip" data-focus data-nav="ondemand" data-text="nav.ondemand">A pedido</div>
+            <div class="navchip" data-focus data-region="nav" data-nav="live" data-text="nav.live">Direto</div>
+            <div class="navchip" data-focus data-region="nav" data-nav="guide" data-text="nav.guide">Guia</div>
+            <div class="navchip" data-focus data-region="nav" data-nav="ondemand" data-text="nav.ondemand">A pedido</div>
         </nav>
         <span id="clock"></span>
     </header>
@@ -39,8 +39,8 @@
         <h2 data-text="error.channelUnavailable">Este canal não está disponível de momento</h2>
         <p data-text="error.channelUnavailableDetail">O fluxo da RTP não respondeu. Tente novamente ou escolha outro canal com B.</p>
         <div class="actions">
-            <div class="button" data-focus data-paction="retry" data-text="action.tryAgain">Tentar novamente</div>
-            <div class="button" data-focus data-paction="back" data-text="action.back">Voltar</div>
+            <div class="button" data-focus data-region="player" data-paction="retry" data-text="action.tryAgain">Tentar novamente</div>
+            <div class="button" data-focus data-region="player" data-paction="back" data-text="action.back">Voltar</div>
         </div>
     </div>
 </section>
