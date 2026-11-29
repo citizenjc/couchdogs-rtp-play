@@ -913,6 +913,13 @@
                         ? '<div class="pdesc">' + escapeHtml(programme.description) + '</div>' : '') +
                     '</div></div>';
             }).join('');
+            // The programme on air sits in the top third of the list on every
+            // paint of today, whether or not focus is in the list (opened from
+            // the tabs, focus is not).
+            var onAir = panel.querySelector('.prow.current');
+            if (onAir && state.guideFocusIndex == null) {
+                panel.scrollTop = Math.max(0, onAir.offsetTop - panel.clientHeight / 3);
+            }
             var focusIndex = state.guideFocusIndex;
             var focusNow = state.guideFocusNow;
             state.guideFocusIndex = null;

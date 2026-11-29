@@ -132,6 +132,37 @@ const routes = require('./routes.js');
     await page.waitForSelector('.gdetail');
     r.ok(await page.evaluate(() => !!document.querySelector('.gdetail') && !document.getElementById('player').classList.contains('on')), 'A on a future programme opens its details');
     r.ok(page.errors.length === 0, 'no page errors ' + page.errors.join('|'));
+    await page.context().close();
+
+    // Opened from the tabs at 10:13, the programme on air is in view.
+    const day = [];
+    for (let i = 0; i < 30; i++) {
+        const m = 6 * 60 + i * 20;
+        day.push({ date: '2026-11-28 ' + String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + ':00',
+            name: i === 12 ? 'Bom Dia Portugal Fim de Semana' : 'Programa ' + i, description: 'd', symbols: [], url: '' });
+    }
+    const long = JSON.stringify({ _info: { name: 'RTP1' }, result: { morning: day.slice(0, 10), afternoon: day.slice(10, 20), evening: day.slice(20) } });
+    for (const size of [[1920, 1080], [3840, 2160]]) {
+        const tag = size[0] + 'x' + size[1] + ' ';
+        const p2 = await lib.open(browser, server, { width: size[0], height: size[1],
+            routes: routes.make({ 'https://www.rtp.pt/EPG/json/rtp-channels-page/list-grid/tv/1/28-11-2026/lis': long }),
+            now: '2026-11-28T10:13:00Z' });
+        await p2.waitForSelector('.tile[data-key]');
+        await p2.evaluate(() => { window.__rtpApp.state.holdTabs = false; window.__rtpApp.setFocus(document.querySelector('.navchip[data-nav="live"]')); });
+        await p2.keyboard.press('ArrowRight'); // the Guia tab: focus stays on the tab
+        await p2.waitForSelector('.prow.current');
+        await p2.waitForTimeout(300);
+        const view = await p2.evaluate(() => {
+            const panel = document.getElementById('programmes');
+            const row = panel.querySelector('.prow.current').getBoundingClientRect();
+            const box = panel.getBoundingClientRect();
+            return { onTab: !!document.querySelector('.focus').dataset.nav, text: panel.querySelector('.prow.current').textContent,
+                top: row.top - box.top, bottom: box.bottom - row.bottom, height: box.height, rowH: row.height };
+        });
+        r.ok(view.onTab && /Bom Dia Portugal/.test(view.text), tag + 'the Guia opened from the tab, focus still on the tab, on air is Bom Dia Portugal');
+        r.ok(view.top >= 0 && view.bottom >= 0 && view.top <= view.height / 3 + view.rowH, tag + 'the on-air row is in the top third of the list (' + view.top.toFixed(0) + 'px of ' + view.height.toFixed(0) + ')');
+        await p2.context().close();
+    }
     await browser.close();
     server.close();
     r.done();

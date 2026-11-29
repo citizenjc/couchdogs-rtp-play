@@ -280,6 +280,7 @@ main, .rail, .programmes, .odrail, .odgrid {
                overflow: hidden; text-overflow: ellipsis; }
 .chan .cnum { margin-left: auto; color: var(--dim); font: 700 1.9vh Quicksand, system-ui, sans-serif; }
 .programmes {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 1vh;
