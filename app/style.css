@@ -93,10 +93,15 @@ main {
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 0 4vw 3vh;
+    padding: 1.2vh 4vw 3vh;
     scrollbar-width: none;
 }
 main::-webkit-scrollbar { display: none; }
+
+/* The focus outline is drawn inside the control. A scroll container clips
+   anything outside it, which cropped the ring on the top letter and category
+   chips; an inset outline cannot be cropped. */
+[data-focus] { outline-offset: -.6vh; }
 .note { margin: 2vh 0; color: var(--dim); font-size: 2.4vh; }
 .group {
     margin: 2.4vh 0 1.4vh;
