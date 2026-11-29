@@ -18,8 +18,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const FIXTURES = path.join(ROOT, 'app', 'test', 'fixtures');
 
 function loadPlaywright() {
-    const candidates = [process.env.PLAYWRIGHT_CORE, 'playwright-core', 'playwright',
-        '/workspace/cardball-audit-tools/node_modules/playwright-core'].filter(Boolean);
+    const candidates = [process.env.PLAYWRIGHT_CORE, 'playwright-core', 'playwright'].filter(Boolean);
     for (const name of candidates) {
         try { return require(name); } catch (e) { /* try the next */ }
     }
