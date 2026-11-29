@@ -48,3 +48,12 @@ page's own `RTPPLAY.currentHPList...` script, the XHR fragments are whole.
 | `hub-series.html` | `https://www.rtp.pt/play/hub/series` (trimmed to the heading and `homepageShelfs`) |
 | `shelf-highlights.html` | `https://www.rtp.pt/play/shelf/highlights?...filtertype=collection_336` |
 | `shelf-most-popular.html` | `https://www.rtp.pt/play/shelf/most-popular?...filtertype=videos&category_id=1,6` |
+
+The search fixtures were captured on 2026-11-29 from the site's own search box
+(`/play/pesquisa?q=jornal`), with the results trimmed to a few programme and
+episode cards and the page's own `RTPPLAY.currentHPList...` script.
+
+| File | From |
+|---|---|
+| `search-jornal.html` | `https://www.rtp.pt/play/pesquisa?q=jornal` |
+| `search-jornal-2.html` | `https://www.rtp.pt/play/bg_l_s/?...listQuery=jornal&page=2` |

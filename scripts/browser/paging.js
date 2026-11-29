@@ -44,9 +44,10 @@ const routes = require('./routes.js');
     await page.waitForSelector('.odgrid .ptile');
     await settle();
 
-    // The rail: Recentes, A-Z, the site's sections, then categories.
+    // The rail: search, Recentes, A-Z, the site's sections, then categories.
     const rail = await page.evaluate(() => [...document.querySelectorAll('.odcat')].map((n) => n.textContent));
-    r.ok(rail[0] === 'Recentes' && rail[1] === 'A-Z', 'the rail starts with Recentes and A-Z (' + rail.slice(0, 3) + ')');
+    r.ok(rail[0] === 'Pesquisar' && rail[1] === 'Recentes' && rail[2] === 'A-Z',
+        'the rail starts with Pesquisar, Recentes and A-Z (' + rail.slice(0, 4) + ')');
     for (const section of ['Séries', 'Desporto', 'DOCS', 'ZigZag', 'Palco', 'Podcasts']) {
         r.ok(rail.indexOf(section) >= 0, 'the rail has the section ' + section);
     }

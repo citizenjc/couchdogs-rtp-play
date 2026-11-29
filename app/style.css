@@ -350,6 +350,25 @@ main, .rail, .programmes, .odrail, .odgrid {
 .odcat.sel { background: #18294c; }
 .odcat.focus { outline-color: var(--focus); transform: scale(1.02); }
 .odbrowse { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.searchbox { flex: none; display: flex; gap: 1.2vh; align-items: center; margin: 0 0 1.4vh; padding: 0 var(--room); }
+.searchinput {
+    flex: 1;
+    min-width: 0;
+    height: 6vh;
+    padding: 0 2vh;
+    border: 0;
+    border-radius: 1vh;
+    background: var(--tile);
+    color: var(--text);
+    font: 700 2.3vh Quicksand, system-ui, sans-serif;
+    outline: .5vh solid transparent;
+    outline-offset: -.5vh;
+    user-select: text;
+    -webkit-user-select: text;
+}
+.searchinput.focus { outline-color: var(--focus); }
+.searchinput::placeholder { color: var(--dim); }
+.odsearch { flex: none; background: #18294c; color: var(--text); }
 .letters { flex: none; display: flex; flex-wrap: wrap; gap: .8vh; margin: 0 0 1vh; padding: 0 var(--room); }
 .letter {
     min-width: 4.4vh;

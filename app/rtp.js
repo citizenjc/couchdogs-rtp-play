@@ -722,6 +722,49 @@
         return ORIGIN + '/play/programas/tema/canal/a-z';
     }
 
+    // ----- search ------------------------------------------------------------
+
+    // The site's search box posts to /play/pesquisa with q. The query is typed
+    // by a viewer, so keep it to one short, plain line: control characters and
+    // a runaway paste are dropped rather than sent to RTP.
+    function normaliseQuery(query) {
+        return String(query == null ? '' : query)
+            .replace(/[\u0000-\u001f\u007f]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 100);
+    }
+
+    function searchUrl(query) {
+        var q = normaliseQuery(query);
+        return q ? ORIGIN + '/play/pesquisa?q=' + encodeURIComponent(q) : '';
+    }
+
+    // Page 2 onwards of the results: the site's own script asks /play/bg_l_s/
+    // with the query and the last id of the page before it.
+    function searchPageUrl(query, lastId, page) {
+        var q = normaliseQuery(query);
+        var n = Number(page);
+        var stamp = String(lastId == null ? '' : lastId);
+        if (!q || !/^\d*$/.test(stamp) || !(n >= 2)) return '';
+        return ORIGIN + '/play/bg_l_s/?stamp=' + stamp + '&listDate=&listQuery=' +
+            encodeURIComponent(q) + '&listProgram=&listcategory=0&listchannel=0&listtype=' +
+            '&page=' + n + '&type=&currentItemSelected=0&listbroadcaster=';
+    }
+
+    // The search page can hold programme cards (Programas) and episode cards
+    // (Episódios). parseListing reads both; only the last id differs from a
+    // normal listing, and the search page sets no list type.
+    function parseSearch(html) {
+        var text = html || '';
+        return {
+            cards: parseCards(text),
+            lastId: lastListingId(text)
+        };
+    }
+
+    var SEARCH_MAX_PAGES = 10;
+
     // The site's own sections (its top navigation). A hub is a page of shelves,
     // each a short row of programmes, loaded one request apiece; Podcasts is a
     // normal paged listing.
@@ -1180,6 +1223,11 @@
         parseListing: parseListing,
         listingPageUrl: listingPageUrl,
         azUrl: azUrl,
+        normaliseQuery: normaliseQuery,
+        searchUrl: searchUrl,
+        searchPageUrl: searchPageUrl,
+        parseSearch: parseSearch,
+        SEARCH_MAX_PAGES: SEARCH_MAX_PAGES,
         SECTIONS: SECTIONS,
         sectionUrl: sectionUrl,
         parseShelves: parseShelves,

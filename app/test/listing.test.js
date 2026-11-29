@@ -154,3 +154,40 @@ test('a page before the first goes in front, in its own order, without repeating
     assert.deepEqual(added.map((c) => c.id), ['p1', 'p2']);
     assert.deepEqual(list.map((c) => c.id), ['p1', 'p2', 'p3', 'p4']);
 });
+
+test('a search query is one short plain line in the site\'s own search URL', () => {
+    assert.equal(RTP.normaliseQuery('  jornal   da   tarde '), 'jornal da tarde');
+    assert.equal(RTP.normaliseQuery('a\u0000b\nc'), 'a b c');
+    assert.equal(RTP.normaliseQuery('x'.repeat(150)).length, 100);
+    assert.equal(RTP.searchUrl(' jornal '), 'https://www.rtp.pt/play/pesquisa?q=jornal');
+    assert.equal(RTP.searchUrl('jornal 2'), 'https://www.rtp.pt/play/pesquisa?q=jornal%202');
+    assert.equal(RTP.searchUrl(''), '');
+    assert.equal(RTP.searchUrl('   '), '');
+});
+
+test('page 2 of a search is asked for the way the site asks, with the query and last id', () => {
+    assert.equal(RTP.searchPageUrl('jornal', '694668', 2),
+        'https://www.rtp.pt/play/bg_l_s/?stamp=694668&listDate=&listQuery=jornal&listProgram=' +
+        '&listcategory=0&listchannel=0&listtype=&page=2&type=&currentItemSelected=0&listbroadcaster=');
+    assert.equal(RTP.searchPageUrl('jornal da tarde', '1', 3), RTP.searchPageUrl('jornal da tarde', '1', 3));
+    assert.match(RTP.searchPageUrl('jornal da tarde', '1', 3), /listQuery=jornal%20da%20tarde/);
+    assert.equal(RTP.searchPageUrl('', '1', 2), '');
+    assert.equal(RTP.searchPageUrl('jornal', '1', 1), '');
+    assert.equal(RTP.searchPageUrl('jornal', 'a b', 2), '');
+    assert.equal(RTP.SEARCH_MAX_PAGES, 10);
+});
+
+test('a search page gives programme cards from both result sections', () => {
+    const first = RTP.parseSearch(fixture('search-jornal.html'));
+    assert.equal(first.cards.length, 14);
+    assert.equal(first.lastId, '694668');
+    assert.equal(first.cards[0].path, '/play/p16047/jornal-da-tarde');
+    assert.equal(first.cards[0].name, 'Jornal da Tarde');
+    // Episode results still name their programme, which is what a tile opens.
+    const episode = first.cards.find((c) => c.path === '/play/p3150/sociedade-civil');
+    assert.ok(episode);
+    assert.equal(episode.episodeId, '269853');
+    const second = RTP.parseSearch(fixture('search-jornal-2.html'));
+    assert.equal(second.cards.length, 8);
+    assert.equal(second.lastId, '743503');
+});

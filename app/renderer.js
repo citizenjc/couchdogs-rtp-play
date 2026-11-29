@@ -112,6 +112,10 @@
             moreBusy: false,
             moreError: false,
             pendingCategory: '',
+            searchQuery: '',
+            searchBusy: false,
+            searchError: false,
+            focusSearchResult: false,
             token: 0
         }
     };
@@ -206,10 +210,21 @@
             node = currentTab();
             scroll = false;
         }
-        if (state.focused) state.focused.classList.remove('focus');
+        if (state.focused) {
+            state.focused.classList.remove('focus');
+            // A search box keeps the caret only while it has the focus ring;
+            // otherwise a letter typed on a card would land in a hidden input.
+            if (state.focused.dataset && state.focused.dataset.searchinput !== undefined &&
+                    state.focused !== node) {
+                state.focused.blur();
+            }
+        }
         state.focused = node && list.indexOf(node) >= 0 ? node : null;
         if (!state.focused) return;
         state.focused.classList.add('focus');
+        if (state.focused.dataset && state.focused.dataset.searchinput !== undefined) {
+            try { state.focused.focus({ preventScroll: true }); } catch (e) { /* old engine */ }
+        }
         var region = regionOf(state.focused);
         var peers = list.filter(function (item) { return regionOf(item) === region; });
         var index = peers.indexOf(state.focused);
@@ -484,6 +499,8 @@
         if (node.dataset.action === 'odretry') { retryOndemand(); return; }
         if (node.dataset.action === 'odretryprogramme') { openProgramme(state.od.programmeKey); return; }
         if (node.dataset.action === 'odback') { cancelOndemandWait(); renderOndemand(); return; }
+        if (node.dataset.odsearch !== undefined) { runSearch(state.od.searchQuery); return; }
+        if (node.dataset.odsearchretry !== undefined) { runSearch(state.od.searchQuery); return; }
         if (node.dataset.action === 'odbacklive') { cancelOndemandWait(); renderLive(); return; }
         if (node.dataset.action === 'guidedetailback') { closeGuideDetails(); return; }
         if (node.dataset.odcat !== undefined) { selectOdCategory(node.dataset.odcat); return; }
@@ -1043,7 +1060,9 @@
     }
 
     function odCategoryChip(category) {
-        return '<div class="odcat' + (category.id === state.od.category ? ' sel' : '') +
+        var selected = category.id === state.od.category ||
+            (category.id === 'search' && isSearchCategory());
+        return '<div class="odcat' + (selected ? ' sel' : '') +
             '" data-focus data-region="odCategories" data-odcat="' + escapeHtml(category.id) + '" role="button">' +
             escapeHtml(category.label) + '</div>';
     }
@@ -1059,7 +1078,8 @@
     // navigation), then RTP's categories. A category that shares a name with a
     // section keeps its own entry, told apart.
     function odRail() {
-        var rail = [{ id: 'recent', label: T('od.recent') }, { id: 'az', label: T('od.az') }];
+        var rail = [{ id: 'search', label: T('od.search') },
+            { id: 'recent', label: T('od.recent') }, { id: 'az', label: T('od.az') }];
         var taken = {};
         RTP.SECTIONS.forEach(function (section) {
             rail.push({ id: 'sec:' + section.id, label: section.label });
@@ -1133,6 +1153,11 @@
     function listingDefinition(id) {
         if (id === 'recent') return { url: RTP.recentUrl(), kind: 'list' };
         if (id === 'az') return { url: RTP.azUrl(), kind: 'list' };
+        if (id.indexOf('search:') === 0) {
+            var query = RTP.normaliseQuery(id.slice('search:'.length));
+            var url = RTP.searchUrl(query);
+            return url ? { url: url, kind: 'search', query: query, maxPages: RTP.SEARCH_MAX_PAGES } : null;
+        }
         if (id.indexOf('sec:') === 0) {
             var found = RTP.SECTIONS.filter(function (section) { return 'sec:' + section.id === id; })[0];
             if (found) return { url: RTP.sectionUrl(found), kind: found.kind, endpoint: found.endpoint || '' };
@@ -1147,6 +1172,7 @@
         if (!definition) return null;
         return {
             id: id, url: definition.url, kind: definition.kind, endpoint: definition.endpoint || '',
+            query: definition.query || '', maxPages: definition.maxPages || OD_MAX_PAGES,
             programmes: [], seen: {}, lastId: '', category: '', listType: 'recent', page: 1,
             done: false, busy: false, error: false, shelves: [], shelfIndex: 0, at: Date.now()
         };
@@ -1159,10 +1185,17 @@
             listing.shelves = RTP.parseShelves(html);
             return loadHubShelves(listing, 8);
         }
-        var page = RTP.parseListing(html);
+        var page = listing.kind === 'search'
+            ? RTP.parseSearch(html)
+            : RTP.parseListing(html);
         listing.lastId = page.lastId;
-        listing.category = page.category;
-        listing.listType = page.listType;
+        if (listing.kind === 'search') {
+            listing.category = '';
+            listing.listType = 'search';
+        } else {
+            listing.category = page.category;
+            listing.listType = page.listType;
+        }
         listing.stamp0 = page.lastId;
         listing.pageStart = 1;
         var added = RTP.addProgrammes(listing.programmes, listing.seen, page.cards);
@@ -1195,14 +1228,18 @@
     }
 
     function loadListPage(listing) {
-        var url = RTP.listingPageUrl(listing, listing.page + 1);
+        var url = listing.kind === 'search'
+            ? RTP.searchPageUrl(listing.query, listing.lastId, listing.page + 1)
+            : RTP.listingPageUrl(listing, listing.page + 1);
         if (!url) { listing.done = true; return Promise.resolve([]); }
         return bridge.get(url).then(function (html) {
-            var page = RTP.parseListing(html);
+            var page = listing.kind === 'search'
+                ? RTP.parseSearch(html)
+                : RTP.parseListing(html);
             var added = RTP.addProgrammes(listing.programmes, listing.seen, page.cards);
             listing.page++;
             if (page.lastId) listing.lastId = page.lastId;
-            if (!page.cards.length || listing.page >= OD_MAX_PAGES) listing.done = true;
+            if (!page.cards.length || listing.page >= listing.maxPages) listing.done = true;
             return added;
         });
     }
@@ -1319,6 +1356,94 @@
         return '<div class="odstatus note">' + escapeHtml(listing.busy ? T('loading.more') : '') + '</div>';
     }
 
+    // ----- search ------------------------------------------------------------
+    //
+    // The search box is a plain text input: a TV remote's number pad types into
+    // it the way it types anywhere else, a USB keyboard types, a finger taps it
+    // and the pad reaches it with the arrows. Enter (or the Pesquisar chip)
+    // asks RTP; the results are the same programme cards as a listing.
+
+    function isSearchCategory() {
+        return state.od.category === 'search' || state.od.category.indexOf('search:') === 0;
+    }
+
+    function searchBoxHtml() {
+        return '<div class="searchbox">' +
+            '<input class="searchinput" data-focus data-region="search" data-searchinput="1"' +
+            ' type="text" inputmode="text" autocomplete="off" autocorrect="off" spellcheck="false"' +
+            ' aria-label="' + escapeHtml(T('od.searchPlaceholder')) + '"' +
+            ' placeholder="' + escapeHtml(T('od.searchPlaceholder')) + '"' +
+            ' value="' + escapeHtml(state.od.searchQuery) + '">' +
+            '<div class="odcat odsearch" data-focus data-region="search" data-odsearch="1" role="button">' +
+            escapeHtml(T('od.searchGo')) + '</div></div>';
+    }
+
+    function searchResultsHtml(listing) {
+        if (state.od.searchBusy && !state.od.programmes.length) {
+            return '<p class="note">' + escapeHtml(T('od.searching')) + '</p>';
+        }
+        if (state.od.searchError && !state.od.programmes.length) {
+            return '<p class="note">' + escapeHtml(T('od.searchError')) + '</p>' +
+                '<div class="grid"><div class="tile action" data-focus data-region="actions"' +
+                ' data-odsearchretry="1" role="button"><div class="cname">' +
+                escapeHtml(T('action.tryAgain')) + '</div></div></div>';
+        }
+        if (!state.od.programmes.length) {
+            return '<p class="note">' + escapeHtml(state.od.searchQuery
+                ? T('od.searchEmpty') : T('od.searchPrompt')) + '</p>';
+        }
+        return '<div class="grid odgrid">' +
+            state.od.programmes.map(odProgrammeTile).join('') + odStatusHtml(listing) + '</div>';
+    }
+
+    function runSearch(query) {
+        var q = RTP.normaliseQuery(query);
+        if (!q) { showToast(T('od.searchEmptyInput'), 2000); return; }
+        state.od.searchQuery = q;
+        state.od.letter = 'All';
+        state.od.programmeKey = '';
+        state.od.focusCat = 'search';
+        state.od.searchError = false;
+        var id = 'search:' + q;
+        var cached = listingFresh(id);
+        if (cached && cached.programmes.length) {
+            state.od.category = id;
+            state.od.programmes = cached.programmes;
+            state.od.searchBusy = false;
+            state.od.focusSearchResult = true;
+            renderOndemand();
+            return;
+        }
+        var listing = newListing(id);
+        if (!listing) return;
+        var token = ++state.od.token;
+        state.od.category = id;
+        state.od.programmes = [];
+        state.od.searchBusy = true;
+        state.od.pendingCategory = id;
+        renderOndemand();
+        bridge.get(listing.url).then(function (html) {
+            if (token !== state.od.token) return null;
+            return startListing(listing, html).then(function () {
+                if (token !== state.od.token) return;
+                state.od.searchBusy = false;
+                state.od.lists[id] = listing;
+                state.od.pendingCategory = '';
+                state.od.category = id;
+                state.od.programmes = listing.programmes;
+                state.od.focusCat = 'search';
+                state.od.focusSearchResult = true;
+                if (state.screen === 'ondemand') renderOndemand();
+            });
+        }).catch(function () {
+            if (token !== state.od.token) return;
+            state.od.searchBusy = false;
+            state.od.searchError = true;
+            state.od.pendingCategory = id;
+            if (state.screen === 'ondemand') renderOndemand();
+        });
+    }
+
     function renderOndemand() {
         state.screen = 'ondemand';
         stopPlayback();
@@ -1334,30 +1459,40 @@
         }
 
         var listing = currentListing();
+        var search = isSearchCategory();
         var az = !!listing && listing.id === 'az';
-        var letters = odLettersFor(listing);
-        var visible = az ? state.od.programmes : RTP.filterByLetter(state.od.programmes, state.od.letter);
+        var letters = search ? [] : odLettersFor(listing);
+        var visible = search ? state.od.programmes
+            : (az ? state.od.programmes : RTP.filterByLetter(state.od.programmes, state.od.letter));
         var empty = state.od.letter === 'All' || az
             ? T('od.emptyAll')
             : T('od.emptyLetter', { letter: state.od.letter });
         var grid = visible.length
             ? '<div class="grid odgrid">' + visible.map(odProgrammeTile).join('') + odStatusHtml(listing) + '</div>'
             : '<p class="note">' + escapeHtml(empty) + '</p>';
+        var browse = search
+            ? searchBoxHtml() + searchResultsHtml(listing)
+            : '<div class="letters">' + letters.map(odLetterChip).join('') + '</div>' + grid;
         els.view.innerHTML =
             '<div class="od">' +
             '<div class="odrail">' + odRail().map(odCategoryChip).join('') + '</div>' +
-            '<div class="odbrowse">' +
-            '<div class="letters">' + letters.map(odLetterChip).join('') + '</div>' + grid + '</div></div>' + odAbout();
+            '<div class="odbrowse">' + browse + '</div></div>' + odAbout();
         els.view.classList.add('fill');
 
         var keep = state.od.programmeKey &&
             findByData('[data-odprogramme]', 'odprogramme', state.od.programmeKey);
         var catChip = state.od.focusCat &&
             findByData('[data-odcat]', 'odcat', state.od.focusCat);
-        var firstTile = els.view.querySelector('[data-odprogramme]');
-        setFocus(keep || firstTile || catChip || firstFocus(), !!keep);
+        var firstTile = search
+            ? els.view.querySelector('.odgrid [data-odprogramme]') ||
+                els.view.querySelector('[data-odsearchretry]')
+            : els.view.querySelector('[data-odprogramme]');
+        var searchInput = search && els.view.querySelector('[data-searchinput]');
+        var focusResult = search && state.od.focusSearchResult && firstTile;
+        setFocus(focusResult || keep || firstTile || searchInput || catChip || firstFocus(), !!keep);
         state.od.programmeKey = '';
         state.od.focusCat = '';
+        state.od.focusSearchResult = false;
         if (listing && !listing.done && !listing.busy && visible.length < 8) loadMoreList();
     }
 
@@ -1366,6 +1501,14 @@
         state.od.programmeKey = '';
         state.od.focusCat = id;
         state.od.pendingCategory = '';
+        if (id === 'search') {
+            state.od.category = 'search';
+            state.od.programmes = [];
+            state.od.searchBusy = false;
+            state.od.searchError = false;
+            renderOndemand();
+            return;
+        }
         var cached = listingFresh(id);
         if (cached && cached.programmes.length) {
             state.od.category = id;
@@ -2341,7 +2484,16 @@
         updateBackChip();
     }
 
+    function searchInputFocused() {
+        var active = document.activeElement;
+        return !!(active && active.dataset && active.dataset.searchinput !== undefined);
+    }
+
     function ok() {
+        if (state.focused && state.focused.dataset && state.focused.dataset.searchinput !== undefined) {
+            runSearch(state.focused.value);
+            return;
+        }
         if (state.screen === 'player') {
             if (els.pmessage.classList.contains('show')) {
                 activate(state.focused);
@@ -2374,6 +2526,33 @@
     document.addEventListener('keydown', function (event) {
         var key = event.key;
         setInputKind('key');
+        // Typing in the search box: letters, digits and spaces belong to it.
+        // Only Enter (search), Escape (leave the box) and Up/Down (go to the
+        // results) are ours, so the number pad and a keyboard both type.
+        if (searchInputFocused()) {
+            if (key === 'Enter') {
+                event.preventDefault();
+                runSearch(document.activeElement.value);
+                return;
+            }
+            if (key === 'Escape') {
+                event.preventDefault();
+                document.activeElement.blur();
+                setFocus(els.view.querySelector('[data-odsearch]') || currentTab());
+                return;
+            }
+            if (key === 'ArrowDown' || key === 'ArrowUp') {
+                event.preventDefault();
+                var direction = key === 'ArrowDown' ? 'down' : 'up';
+                document.activeElement.blur();
+                var firstResult = direction === 'down' && (els.view.querySelector('.odgrid [data-odprogramme]') ||
+                    els.view.querySelector('[data-odsearchretry]'));
+                if (firstResult) setFocus(firstResult);
+                else moveFocus(direction);
+                return;
+            }
+            return;
+        }
         if (state.screen === 'player' && key.indexOf('Arrow') === 0) showPlayerOverlay();
         if (state.screen === 'player' && state.playerKind === 'live' && /^[1-9]$/.test(key)) {
             jumpToNumber(key);
@@ -2415,6 +2594,14 @@
     document.addEventListener('pointerdown', function () {
         setInputKind('pointer');
     }, true);
+
+    // A search box is typed into, not repainted: keep the query in state so a
+    // later paint (or the Pesquisar chip) uses what is on screen.
+    document.addEventListener('input', function (event) {
+        if (event.target && event.target.dataset && event.target.dataset.searchinput !== undefined) {
+            state.od.searchQuery = event.target.value;
+        }
+    });
 
     Array.prototype.forEach.call(document.querySelectorAll('.backchip, .playerback'), function (button) {
         button.addEventListener('click', function (event) {

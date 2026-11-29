@@ -66,6 +66,12 @@ function make(extra) {
             if (paged[1] === 'bg_l_pd') return fixture('listing-podcasts-2.html');
             return fixture(q.get('listtype') === 'az' ? 'listing-az-2.html' : 'listing-recent-2.html');
         }
+        const search = /^https:\/\/www\.rtp\.pt\/play\/(pesquisa\?q=jornal|bg_l_s\/\?.*)$/.exec(url);
+        if (search) {
+            if (search[1].indexOf('pesquisa') === 0) return fixture('search-jornal.html');
+            const page = Number(new URLSearchParams(search[1].split('?')[1]).get('page'));
+            return page > 2 ? '' : fixture('search-jornal-2.html');
+        }
         const episodes = /^https:\/\/www\.rtp\.pt\/play\/bg_l_ep\/\?(.*)$/.exec(url);
         if (episodes) {
             const page = Number(new URLSearchParams(episodes[1]).get('page'));

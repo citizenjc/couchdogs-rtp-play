@@ -13,8 +13,10 @@ days ahead; a finished programme that RTP lets you watch again carries a play
 glyph and A plays it. **Programas** lists RTP Play's programmes by Recentes,
 an A-Z index, the site's own sections (Séries, Desporto, DOCS, ZigZag, Palco,
 Podcasts) and RTP's categories; every list loads the next page as focus nears
-its end. A **programme** shows one programme's description, its season chips
-and its episodes, which also load as you move down. **Player** goes
+its end. **Pesquisar** is a text box at the top of the rail: a remote's number
+pad or a keyboard types into it, Enter asks RTP and the matching programmes
+open their pages. A **programme** shows one programme's description, its season
+chips and its episodes, which also load as you move down. **Player** goes
 fullscreen with channel up/down and number keys for live, an info overlay for
 both, play/pause and seek for on demand, and B always goes back.
 Arrows/Enter/Escape and the Gamepad API (the virtual Xbox pad Couchdogs gives
@@ -65,6 +67,12 @@ Every move scrolls the focused item fully into view with about one row of
 context around it. LB/RB, or PageUp/PageDown, move about one screen in the
 current list or grid; the hint bar shows the key while a TV-style list is open.
 
+On Programas, Enter on Pesquisar opens the search box with the focus ring and
+the caret in it. Letters, digits and spaces go to the box, including the
+letters that are shortcuts elsewhere (g, l, i). Enter or the Pesquisar chip
+sends the query; Down from the box goes to the first result, and Escape leaves
+the box. Results are ordinary programme cards and page on like any listing.
+
 With a mouse or touch, every tab, chip, card and row is tappable. A back
 chip appears left of the tabs after pointer input, only on a programme page or
 a Guide programme's details (never on the three top-level tabs, and never over
@@ -90,7 +98,7 @@ point `PLAYWRIGHT_CORE` and `CHROMIUM` at them), each driving the real app
 through a fake bridge that answers from the fixtures:
 
 ```bash
-for c in back-chip tabs focus-clip paging guide az scroll-focus; do node scripts/browser/$c.js; done
+for c in back-chip tabs focus-clip paging guide az scroll-focus search; do node scripts/browser/$c.js; done
 SMOOTH=1 node scripts/browser/focus-clip.js   # with smooth scrolling on
 REQUEST_COUNTER=/tmp/n node scripts/browser/live-coverage.js Palco Saúde   # real rtp.pt, a few dozen requests
 ```
@@ -141,6 +149,7 @@ what it returns. The app reads:
 | Guide | `https://www.rtp.pt/EPG/json/rtp-channels-page/list-grid/tv/<id>/<D-M-YYYY>/lis` | RTP's own EPG JSON, 8 channels, a week back and the next days. Channel ids are not the page's ids; see `EPG_IDS` in `rtp.js`. An entry that can be watched again carries `watch_again_url`, the episode's own Play address (the `/programa/tv/p<id>` in `url` is the guide's id, not a Play id). |
 | RTP1/RTP2 | `smil:rtp1HD.smil` and `smil:rtp2.smil` | The site's own RTP1/RTP2 HLS is FairPlay and the DASH is Widevine. These older clear renditions still answer; they are undocumented, so the app health-checks the master playlist and shows "This channel is not available right now" instead of a blank player. |
 | On-demand catalogue | `https://www.rtp.pt/play/programas` and `/play/programas/<category>/canal` | Listings are server-rendered cards, one per episode (`/play/p<id>/e<epid>/<slug>`). The programme name comes from the slug, and each programme appears once even when two seasons use different p-ids. |
+| Search | `https://www.rtp.pt/play/pesquisa?q=<query>` | The site's own search page, with a Programas and an Episódios section. Both are programme cards to the app; `/play/bg_l_s/` returns page 2 onwards, keyed by the query and the page's `last_id`, up to the site's ten pages. |
 | Programme and episodes | `https://www.rtp.pt/play/p<id>/<slug>` | `<h1>`, description, image, the season `<select>` and the current season's episode cards. `/play/bg_l_ep/` returns the next page, keyed by the page's `last_id`. Radio pages use podcast cards with their own titles and dates. |
 | On-demand stream | `https://www.rtp.pt/play/p<id>/e<epid>/<slug>` | The inline player config holds the stream URL: `hls` for clear video, `fps` + `dash` for FairPlay/Widevine, or a plain MP3 for radio. |
 
