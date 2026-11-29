@@ -214,7 +214,9 @@
         var peers = list.filter(function (item) { return regionOf(item) === region; });
         var index = peers.indexOf(state.focused);
         if (index >= 0) state.focusMemory[region] = index;
-        if (scroll !== false) {
+        if (scroll !== false && state.focused.dataset.day !== undefined) {
+            showDayChip(Number(state.focused.dataset.day), false);
+        } else if (scroll !== false) {
             try { state.focused.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* old engine */ }
         }
         if (state.screen === 'guide' && state.focused.dataset.guideKey &&
@@ -703,6 +705,44 @@
         return offsets;
     }
 
+    // The day strip is as wide as a whole number of chips and always scrolls
+    // by whole chips, so no chip is ever cut at either edge.
+    function dayPitch(strip) {
+        var chips = strip.querySelectorAll('.day');
+        return chips.length > 1
+            ? chips[1].getBoundingClientRect().left - chips[0].getBoundingClientRect().left : 0;
+    }
+
+    function fitDayStrip() {
+        var strip = els.view.querySelector('.tabs');
+        if (!strip) return;
+        var pitch = dayPitch(strip);
+        var first = strip.querySelector('.day');
+        if (!pitch || !first) return;
+        var room = first.offsetLeft;
+        var gap = pitch - first.getBoundingClientRect().width;
+        strip.style.width = '';
+        var count = Math.max(1, Math.floor((strip.clientWidth - 2 * room + gap) / pitch));
+        strip.style.width = (count * pitch - gap + 2 * room) + 'px';
+        strip.dataset.count = String(count);
+    }
+
+    function showDayChip(offset, center) {
+        var chip = dayChip(offset);
+        var strip = chip && chip.parentNode;
+        if (!strip) return;
+        var pitch = dayPitch(strip);
+        var count = Number(strip.dataset.count) || 1;
+        var total = strip.querySelectorAll('.day').length;
+        var index = offset + GUIDE_PAST;
+        var first = Math.round(strip.scrollLeft / pitch);
+        if (center) first = index - Math.floor(count / 2);
+        else if (index < first) first = index;
+        else if (index >= first + count) first = index - count + 1;
+        first = Math.max(0, Math.min(first, total - count));
+        strip.scrollLeft = first * pitch;
+    }
+
     function dayChip(offset) {
         return findByData('[data-day]', 'day', String(offset));
     }
@@ -740,11 +780,20 @@
 
         var row = findByData('.chan[data-guide-key]', 'guideKey', state.guideKey);
         setFocus(row || firstFocus(), false);
-        var selected = dayChip(state.guideDay);
-        if (selected) {
-            var strip = selected.parentNode;
-            strip.scrollLeft = Math.max(0, selected.offsetLeft - strip.clientWidth / 2 + selected.offsetWidth / 2);
-        }
+        fitDayStrip();
+        showDayChip(state.guideDay, true);
+        // A finger or wheel may leave the strip between chips: settle on one.
+        var settle = null;
+        els.view.querySelector('.tabs').addEventListener('scroll', function (event) {
+            var strip = event.currentTarget;
+            clearTimeout(settle);
+            settle = setTimeout(function () {
+                var pitch = dayPitch(strip);
+                if (pitch && Math.abs(strip.scrollLeft / pitch - Math.round(strip.scrollLeft / pitch)) > 0.01) {
+                    strip.scrollLeft = Math.round(strip.scrollLeft / pitch) * pitch;
+                }
+            }, 150);
+        });
         loadGuidePanel();
     }
 
@@ -765,10 +814,7 @@
         Array.prototype.forEach.call(els.view.querySelectorAll('[data-day]'), function (chip) {
             chip.classList.toggle('sel', Number(chip.dataset.day) === offset);
         });
-        var chip = dayChip(offset);
-        if (chip) {
-            try { chip.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* old engine */ }
-        }
+        showDayChip(offset, false);
         loadGuidePanel();
     }
 

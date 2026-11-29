@@ -43,6 +43,38 @@ const routes = require('./routes.js');
     r.ok(await page.evaluate(() => { const c = document.querySelector('.day.sel').getBoundingClientRect(); const s = document.querySelector('.tabs').getBoundingClientRect(); return c.left >= s.left && c.right <= s.right; }), 'today is in view');
     r.ok(/LT \/ RT/.test(await hints()) && /Dia/.test(await hints()), 'the hint bar says LT / RT changes the day (' + (await hints()) + ')');
 
+    // No chip is ever cut at either edge, and Hoje is fully in view.
+    const uncut = () => page.evaluate(() => {
+        const strip = document.querySelector('.tabs').getBoundingClientRect();
+        const cut = [...document.querySelectorAll('.day')].filter((n) => {
+            const b = n.getBoundingClientRect();
+            const inside = b.left >= strip.left - 0.5 && b.right <= strip.right + 0.5;
+            const outside = b.right <= strip.left + 0.5 || b.left >= strip.right - 0.5;
+            return !inside && !outside;
+        }).map((n) => n.textContent.trim());
+        const today = document.querySelector('.day[data-day="0"]').getBoundingClientRect();
+        return { cut, todayInside: today.left >= strip.left && today.right <= strip.right };
+    });
+    let view = await uncut();
+    r.ok(view.cut.length === 0 && view.todayInside, 'on open no chip is cut and Hoje is fully visible (' + view.cut + ')');
+    for (let i = 0; i < 12; i++) {
+        await press('[');
+        view = await uncut();
+        if (view.cut.length) break;
+    }
+    r.ok(view.cut.length === 0, 'at the oldest day no chip is cut (' + view.cut + ')');
+    for (let i = 0; i < 14; i++) {
+        await press(']');
+        view = await uncut();
+        if (view.cut.length) break;
+    }
+    r.ok(view.cut.length === 0, 'at the last day no chip is cut (' + view.cut + ')');
+    await press('[');
+    await press('[');
+    await press('[');
+    await page.evaluate(() => document.querySelector('.day[data-day="0"]').click());
+    await page.waitForTimeout(300);
+
     // Day changes from anywhere.
     await press(']');
     r.ok((await selectedDay()) === 1, '] steps to the next day');

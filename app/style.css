@@ -223,8 +223,9 @@ main, .rail, .programmes, .odrail, .odgrid {
 /* The guide: day chips, a channel rail, the programmes for the selected day. */
 /* The day chips: ten of them, so the row scrolls on its own. */
 .tabs {
+    scroll-padding-inline: var(--room);
     display: flex;
-    gap: 1.2vh;
+    gap: calc(var(--room) + .3vh); /* wider than the padding, so no sliver of a neighbour shows in it */
     position: relative;
     margin: 0 calc(-1 * var(--room)) 1vh;
     padding: var(--room);
@@ -233,7 +234,7 @@ main, .rail, .programmes, .odrail, .odgrid {
     touch-action: pan-x;
 }
 .tabs::-webkit-scrollbar { display: none; }
-.day { flex: none; white-space: nowrap; }
+.day { flex: none; width: 19vh; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 0; padding-right: 0; }
 .day {
     padding: 1.2vh 2.6vh;
     border-radius: 1vh;
