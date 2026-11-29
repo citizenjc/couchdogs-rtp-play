@@ -197,6 +197,16 @@ test('the legacy clear feeds are behind one function', () => {
     assert.equal(RTP.legacyUrl('rtpnoticias'), null);
 });
 
+test('only the DVR live path counts as seekable', () => {
+    assert.equal(RTP.hasDvr('https://streaming-live.rtp.pt/livetvhlsDVR/rtpnHDdvr.smil/playlist.m3u8?DVR'), true);
+    assert.equal(RTP.hasDvr('https://streaming-live.rtp.pt/livetvhlsDVR/rtpnHDdvr.smil/chunklist_b640000_DVR_slpor.m3u8'), true);
+    assert.equal(RTP.hasDvr('https://streaming-live.rtp.pt/liverepeater/smil:rtpmem.smil/playlist.m3u8'), false);
+    assert.equal(RTP.hasDvr('https://streaming-live.rtp.pt/liverepeater/smil:rtp1HD.smil/playlist.m3u8'), false);
+    assert.equal(RTP.hasDvr(''), false);
+    // The live page's parser still gives the DVR URL unchanged.
+    assert.match(RTP.parseStream(fixture('channel-rtpnoticias.html')).hls, /livetvhlsDVR\/rtpnHDdvr\.smil\/playlist\.m3u8\?DVR$/);
+});
+
 test('a channel number finds its printed number, not its array position', () => {
     const channels = [
         { key: 'rtp1', number: 1 },

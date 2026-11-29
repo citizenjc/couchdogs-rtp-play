@@ -351,6 +351,13 @@
         return Object.prototype.hasOwnProperty.call(LEGACY, key) ? LEGACY[key] : null;
     }
 
+    // RTP's live channels are a sliding window of a few segments, except the
+    // ones on the DVR path (RTP Notícias on 2026-11-29: livetvhlsDVR/...DVR
+    // with about 90 minutes of segments). Only the DVR path can be seeked.
+    function hasDvr(url) {
+        return /(?:livetvhlsdvr|[?&]dvr\b|\bdvr\.smil)/i.test(String(url || ''));
+    }
+
     // The player's number keys mean the number printed on the tile, which is
     // 101+ for radio; that is not the channel's position in the array.
     function channelIndexByNumber(channels, number) {
@@ -1201,6 +1208,7 @@
         epgId: epgId,
         hasGuide: hasGuide,
         legacyUrl: legacyUrl,
+        hasDvr: hasDvr,
         channelIndexByNumber: channelIndexByNumber,
         channelUrl: channelUrl,
         datePath: datePath,

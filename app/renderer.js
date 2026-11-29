@@ -124,6 +124,7 @@
         todayKey: RTP.datePath(new Date()),
         playerKind: 'live',
         playerEpisode: null,
+        playerDvr: false,
         pendingResume: 0,
         od: {
             loaded: false,
@@ -162,6 +163,7 @@
         poverlay: document.getElementById('poverlay'),
         pnow: document.getElementById('pnow'),
         pnext: document.getElementById('pnext'),
+        pscrub: document.getElementById('pscrub'),
         pmessage: document.getElementById('pmessage'),
         pcontrols: document.getElementById('pcontrols'),
         toast: document.getElementById('toast')
@@ -621,6 +623,10 @@
     function playerHints() {
         if (state.playerKind === 'ondemand') {
             setHints([['A', T('hint.playPause')], ['← →', T('hint.seek')], ['Y', T('hint.info')], ['B', T('hint.back')]]);
+            return;
+        }
+        if (state.playerDvr) {
+            setHints([['A', T('hint.info')], ['← →', T('hint.seek')], ['LB / RB', T('hint.channel')], ['B', T('hint.back')]]);
             return;
         }
         setHints([['A', T('hint.info')], ['LB / RB', T('hint.channel')], ['B', T('hint.back')]]);
@@ -2145,6 +2151,7 @@
         state.screen = 'player';
         state.playerKind = 'live';
         state.playerEpisode = null;
+        state.playerDvr = false;
         state.channelIndex = index;
         state.playerChannel = channel;
         var token = ++state.playerToken;
@@ -2205,6 +2212,12 @@
             return;
         }
         var video = els.video;
+        var dvr = state.playerKind === 'live' && RTP.hasDvr(url);
+        if (dvr !== state.playerDvr) {
+            state.playerDvr = dvr;
+            renderPlayerControls();
+            playerHints();
+        }
         // An episode watched part way resumes once its length is known. The
         // listener is one per playback and is dropped by stopPlayback.
         if (state.playerKind === 'ondemand') {
@@ -2363,6 +2376,103 @@
         if (isFinite(duration) && duration > 0) next = Math.min(duration - 0.25, next);
         video.currentTime = Math.max(0, next);
         setOverlay(true);
+    }
+
+    // Only the live channels on RTP's DVR path keep enough past segments to
+    // seek. The rest carry a short sliding window (20 four-second segments on
+    // 2026-11-29), which is not a timeshift, so they stay live-only.
+    function liveDvrActive() {
+        return state.screen === 'player' && state.playerKind === 'live' && state.playerDvr &&
+            !els.pmessage.classList.contains('show');
+    }
+
+    function liveSeekable() {
+        var ranges = els.video.seekable;
+        if (!ranges || !ranges.length) return null;
+        var start = ranges.start(0);
+        var end = ranges.end(ranges.length - 1);
+        if (!isFinite(start) || !isFinite(end) || end <= start) return null;
+        return { start: start, end: end };
+    }
+
+    function seekLiveBy(seconds) {
+        var range = liveSeekable();
+        if (!range) return;
+        var next = els.video.currentTime + seconds;
+        next = Math.max(range.start, Math.min(range.end - 0.5, next));
+        els.video.currentTime = next;
+        setOverlay(true);
+    }
+
+    function jumpToLive() {
+        var range = liveSeekable();
+        if (!range) return;
+        var target = range.end - 0.5;
+        if (state.hls && isFinite(state.hls.liveSyncPosition) &&
+                state.hls.liveSyncPosition > range.start && state.hls.liveSyncPosition < range.end) {
+            target = state.hls.liveSyncPosition;
+        }
+        els.video.currentTime = target;
+        if (els.video.paused) els.video.play().catch(function () { /* not ready yet */ });
+        setOverlay(true);
+    }
+
+    function seekStep(seconds) {
+        if (ondemandActive()) seekBy(seconds);
+        else if (liveDvrActive()) seekLiveBy(seconds);
+    }
+
+    // The scrub bar spans an on-demand episode's whole length, or a DVR
+    // channel's retained window. Live without DVR has none.
+    function scrubRange() {
+        if (ondemandActive()) {
+            var duration = els.video.duration;
+            if (!isFinite(duration) || duration <= 0) return null;
+            return { start: 0, end: duration, position: els.video.currentTime };
+        }
+        if (liveDvrActive()) {
+            var range = liveSeekable();
+            if (!range) return null;
+            return { start: range.start, end: range.end, position: els.video.currentTime };
+        }
+        return null;
+    }
+
+    function renderScrub() {
+        var range = scrubRange();
+        if (!range) {
+            els.pscrub.classList.remove('show');
+            els.pscrub.setAttribute('aria-hidden', 'true');
+            return;
+        }
+        var span = range.end - range.start;
+        var ratio = span > 0 ? (range.position - range.start) / span : 0;
+        ratio = Math.max(0, Math.min(1, ratio));
+        els.pscrub.classList.add('show');
+        els.pscrub.setAttribute('aria-hidden', 'false');
+        els.pscrub.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+        var fill = els.pscrub.querySelector('.scrubfill');
+        var knob = els.pscrub.querySelector('.scrubknob');
+        if (fill) fill.style.width = (ratio * 100) + '%';
+        if (knob) knob.style.left = (ratio * 100) + '%';
+    }
+
+    function scrubTo(clientX) {
+        var range = scrubRange();
+        if (!range) return;
+        var rect = els.pscrub.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        var ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        var target = range.start + (range.end - range.start) * ratio;
+        if (state.playerKind === 'ondemand') {
+            var duration = els.video.duration;
+            if (!isFinite(duration) || duration <= 0) return;
+            els.video.currentTime = Math.max(0, Math.min(duration - 0.25, target));
+        } else {
+            els.video.currentTime = Math.max(range.start, Math.min(range.end - 0.5, target));
+        }
+        setOverlay(true);
+        renderPlayerOverlay();
     }
 
     function timecode(seconds) {
@@ -2528,6 +2638,11 @@
         } else if (state.playerChannel) {
             var on = isFavouriteChannel(state.playerChannel);
             html = pcontrol('fav', on ? T('fav.channelRemove') : T('fav.channelAdd'));
+            if (state.playerDvr) {
+                html += pcontrol('seekback', T('player.replay30')) +
+                    pcontrol('seekforward', T('player.forward30')) +
+                    pcontrol('live', T('player.backToLive'));
+            }
         }
         els.pcontrols.innerHTML = html;
         els.pcontrols.classList.toggle('show', !!html);
@@ -2582,6 +2697,7 @@
     }
 
     function renderPlayerOverlay() {
+        renderScrub();
         if (state.playerKind === 'ondemand') {
             var episode = state.playerEpisode;
             if (!episode) return;
@@ -2630,9 +2746,10 @@
         }
         if (action === 'back') { leavePlayer(); return; }
         if (action === 'fav') { toggleChannelFavourite(state.playerChannel); return; }
-        if (action === 'seekback') { seekBy(-10); return; }
+        if (action === 'live') { jumpToLive(); return; }
+        if (action === 'seekback') { seekStep(state.playerKind === 'live' ? -30 : -10); return; }
         if (action === 'playpause') { togglePlayback(); return; }
-        if (action === 'seekforward') { seekBy(30); return; }
+        if (action === 'seekforward') { seekStep(30); return; }
     }
 
     function leavePlayer() {
@@ -2648,6 +2765,7 @@
         state.screen = state.returnScreen || 'live';
         state.playerKind = 'live';
         state.playerEpisode = null;
+        state.playerDvr = false;
         clearFocus();
         if (wasOnDemand && !fromGuide && state.od.programme) {
             renderProgramme();
@@ -2758,8 +2876,8 @@
             event.preventDefault();
             return;
         }
-        if (ondemandActive() && (key === 'ArrowLeft' || key === 'ArrowRight')) {
-            seekBy(key === 'ArrowLeft' ? -10 : 30);
+        if ((ondemandActive() || liveDvrActive()) && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+            seekStep(key === 'ArrowLeft' ? (state.playerKind === 'live' ? -30 : -10) : 30);
             event.preventDefault();
             return;
         }
@@ -2806,8 +2924,38 @@
         });
     });
 
+    // The scrub bar is dragged with a finger or a mouse. It is not a focus
+    // stop: the pad and the remote use Left/Right, which already seek.
+    var scrubbing = false;
+    els.pscrub.addEventListener('pointerdown', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        setInputKind('pointer');
+        scrubbing = true;
+        try { els.pscrub.setPointerCapture(event.pointerId); } catch (error) { /* old engine */ }
+        scrubTo(event.clientX);
+    });
+    els.pscrub.addEventListener('pointermove', function (event) {
+        if (!scrubbing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        scrubTo(event.clientX);
+    });
+    ['pointerup', 'pointercancel'].forEach(function (name) {
+        els.pscrub.addEventListener(name, function (event) {
+            if (!scrubbing) return;
+            scrubbing = false;
+            event.stopPropagation();
+            try { els.pscrub.releasePointerCapture(event.pointerId); } catch (error) { /* old engine */ }
+        });
+    });
+    els.pscrub.addEventListener('click', function (event) {
+        event.stopPropagation();
+    });
+
     document.addEventListener('click', function (event) {
         if (event.target.closest && event.target.closest('.backchip, .playerback')) return;
+        if (event.target.closest && event.target.closest('#pscrub')) return;
         var star = event.target.closest ? event.target.closest('.favstar') : null;
         if (star) {
             event.preventDefault();
@@ -2856,8 +3004,14 @@
         else if (index === 7) stepGuideDay(1);
         else if (index === 12) moveFocus('up');
         else if (index === 13) moveFocus('down');
-        else if (index === 14) { if (ondemandActive() && !playerControlFocused()) seekBy(-10); else moveFocus('left'); }
-        else if (index === 15) { if (ondemandActive() && !playerControlFocused()) seekBy(30); else moveFocus('right'); }
+        else if (index === 14) {
+            if ((ondemandActive() || liveDvrActive()) && !playerControlFocused()) seekStep(state.playerKind === 'live' ? -30 : -10);
+            else moveFocus('left');
+        }
+        else if (index === 15) {
+            if ((ondemandActive() || liveDvrActive()) && !playerControlFocused()) seekStep(30);
+            else moveFocus('right');
+        }
     }
 
     function pollGamepads() {
@@ -2883,9 +3037,9 @@
                     gamepad.axisAt = now;
                     setInputKind('pad');
                     if (state.screen === 'player') showPlayerOverlay();
-                    if (ondemandActive() && !playerControlFocused() &&
+                    if ((ondemandActive() || liveDvrActive()) && !playerControlFocused() &&
                             (direction === 'left' || direction === 'right')) {
-                        seekBy(direction === 'left' ? -10 : 30);
+                        seekStep(direction === 'left' ? (state.playerKind === 'live' ? -30 : -10) : 30);
                     } else {
                         moveFocus(direction);
                     }
@@ -2976,7 +3130,8 @@
             focusables: focusables,
             setFocus: setFocus,
             moveFocus: moveFocus,
-            showScreen: showScreen
+            showScreen: showScreen,
+            openChannel: openChannel
         };
     }
 

@@ -542,6 +542,38 @@ main, .rail, .programmes, .odrail, .odgrid {
 /* On-demand playback controls inside the overlay, tappable and pad-focusable. */
 #pcontrols { display: none; flex-wrap: wrap; gap: 2vh; margin-top: 2vh; }
 #pcontrols.show { display: flex; }
+/* The scrub bar: an episode's length, or a DVR channel's retained window.
+   Hidden when the screen has nothing to seek (live without DVR). */
+.scrub {
+    position: relative;
+    display: none;
+    height: 3vh;
+    margin-top: 2.2vh;
+    border-radius: 1.5vh;
+    background: rgba(255, 255, 255, .18);
+    touch-action: none;
+    cursor: pointer;
+}
+.scrub.show { display: block; }
+.scrubfill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-radius: 1.5vh;
+    background: var(--focus);
+}
+.scrubknob {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 2.6vh;
+    height: 2.6vh;
+    border-radius: 50%;
+    background: var(--text);
+    transform: translate(-50%, -50%);
+}
 .pcontrol {
     padding: 1.4vh 2.4vh;
     border-radius: 1vh;

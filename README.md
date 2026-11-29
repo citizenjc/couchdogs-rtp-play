@@ -22,7 +22,8 @@ and its episodes, which also load as you move down; a row says how far a
 part-played episode got and Visto once it is nearly finished, and playing it
 again resumes where it stopped. **Player** goes
 fullscreen with channel up/down and number keys for live, an info overlay for
-both, play/pause and seek for on demand, and B always goes back.
+both, play/pause and seek for on demand, scrub and DVR seek for live, and B
+always goes back.
 Arrows/Enter/Escape and the Gamepad API (the virtual Xbox pad Couchdogs gives
 each app) drive the same focus ring.
 
@@ -83,6 +84,13 @@ action is in the player overlay, reached with Down; the star on a card does the
 same with a tap. Favourites are kept in the app's own profile (local storage),
 with no account and nothing sent anywhere.
 
+On demand, Left/Right seek (10 s back, 30 s forward) whether focus is on the
+player or on a card behind it, and the overlay's scrub bar does the same with a
+finger or a mouse. A live channel seeks only when RTP serves it from the DVR
+path; then the overlay has -30 s, +30 s and Voltar ao direto, and the scrub bar
+spans the retained window. A live channel without DVR says nothing it cannot
+do: no scrub, no seek, no Voltar ao direto.
+
 With a mouse or touch, every tab, chip, card and row is tappable. A back
 chip appears left of the tabs after pointer input, only on a programme page or
 a Guide programme's details (never on the three top-level tabs, and never over
@@ -108,7 +116,7 @@ point `PLAYWRIGHT_CORE` and `CHROMIUM` at them), each driving the real app
 through a fake bridge that answers from the fixtures:
 
 ```bash
-for c in back-chip tabs focus-clip paging guide az scroll-focus search favourites seen; do node scripts/browser/$c.js; done
+for c in back-chip tabs focus-clip paging guide az scroll-focus search favourites seen seek; do node scripts/browser/$c.js; done
 SMOOTH=1 node scripts/browser/focus-clip.js   # with smooth scrolling on
 REQUEST_COUNTER=/tmp/n node scripts/browser/live-coverage.js Palco Saúde   # real rtp.pt, a few dozen requests
 ```
@@ -169,6 +177,14 @@ Referer is a foreign origin: a request from a local page with its own Referer
 was refused, while the same request with RTP's page as the Referer played. The
 live HLS URLs carry a short-lived `tk` token, so the app fetches the channel
 page each time it starts a stream rather than caching a stream URL.
+
+Live seek follows the evidence, not a guess. On 2026-11-29 only RTP Notícias
+pointed at `livetvhlsDVR/rtpnHDdvr.smil/playlist.m3u8?DVR`; its media playlist
+held 2680 segments of 2 seconds, about 90 minutes of retained past. Every other
+channel's media playlist held 20 segments of 4 seconds, an 80-second sliding
+window that is a buffer, not a timeshift, so those channels stay live-only and
+the app offers no scrub or back-to-live there. A channel is on the DVR path
+when its stream URL says so (`RTP.hasDvr`).
 
 On demand uses the same data path. The catalogue and programme pages are read
 when selected; an episode page is read only when an episode is chosen, because

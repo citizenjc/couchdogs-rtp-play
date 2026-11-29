@@ -148,6 +148,8 @@
         'player.paused': 'Em pausa',
         'player.replay10': '-10 s',
         'player.forward30': '+30 s',
+        'player.replay30': '-30 s',
+        'player.backToLive': 'Voltar ao direto',
 
         'exit.confirm': 'Pressione B outra vez para sair.',
         'exit.quit': 'Sair da aplicação'

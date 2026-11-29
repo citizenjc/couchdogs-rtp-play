@@ -7,6 +7,7 @@ const FIXED = {
     'https://www.rtp.pt/play/direto': 'direto.html',
     'https://www.rtp.pt/play/direto/rtp1': 'channel-rtp1.html',
     'https://www.rtp.pt/play/direto/rtpmemoria': 'channel-rtpmemoria.html',
+    'https://www.rtp.pt/play/direto/rtpnoticias': 'channel-rtpnoticias.html',
     'https://www.rtp.pt/play/programas': 'listing-recent.html',
     'https://www.rtp.pt/play/p16194/e970893/jornal-2': 'episode-clear.html',
     'https://www.rtp.pt/play/p16194/e970760/jornal-2': 'episode-drm.html',

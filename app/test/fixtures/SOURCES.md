@@ -11,6 +11,7 @@ into the app.
 | `direto.html` | `https://www.rtp.pt/play/direto` |
 | `channel-rtp1.html` | `https://www.rtp.pt/play/direto/rtp1` |
 | `channel-rtpmemoria.html` | `https://www.rtp.pt/play/direto/rtpmemoria` |
+| `channel-rtpnoticias.html` | `https://www.rtp.pt/play/direto/rtpnoticias` (the one channel on the DVR path, `livetvhlsDVR/...?DVR`) |
 | `epg-rtp1.json` | `https://www.rtp.pt/EPG/json/rtp-channels-page/list-grid/tv/1/28-11-2026/lis` |
 | `epg-rtp1-late.json` | `https://www.rtp.pt/EPG/json/rtp-channels-page/list-grid/tv/1/29-11-2026/lis` (captured 2026-11-29 01:42 Lisbon; includes the after-midnight rows) |
 | `epg-rtpacores.json` | `https://www.rtp.pt/EPG/json/rtp-channels-page/list-grid/tv/3/28-11-2026/lis` |
