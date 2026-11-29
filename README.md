@@ -56,6 +56,11 @@ play glyph plays that episode (a protected one says so) and B returns to the
 same day and row; A on any other finished or a future programme opens its
 details, and B returns to the row.
 
+Up and Down inside one column of a two-column screen (the grid or the rail on
+Programas, the channels or the programmes in the Guide) stay in that column:
+past the last loaded card Down asks for more and waits, and a failed load
+leaves a retry tile that takes focus and hands it to the first new card.
+
 Every move scrolls the focused item fully into view with about one row of
 context around it. LB/RB, or PageUp/PageDown, move about one screen in the
 current list or grid; the hint bar shows the key while a TV-style list is open.
@@ -85,7 +90,7 @@ point `PLAYWRIGHT_CORE` and `CHROMIUM` at them), each driving the real app
 through a fake bridge that answers from the fixtures:
 
 ```bash
-for c in back-chip tabs focus-clip paging guide az; do node scripts/browser/$c.js; done
+for c in back-chip tabs focus-clip paging guide az scroll-focus; do node scripts/browser/$c.js; done
 SMOOTH=1 node scripts/browser/focus-clip.js   # with smooth scrolling on
 REQUEST_COUNTER=/tmp/n node scripts/browser/live-coverage.js Palco Saúde   # real rtp.pt, a few dozen requests
 ```

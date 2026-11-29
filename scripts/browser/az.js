@@ -11,7 +11,7 @@ const routes = require('./routes.js');
     const server = await lib.serve();
     const browser = await lib.launch();
     const page = await lib.open(browser, server, {
-        routes: routes.make({ 'https://www.rtp.pt/play/programas/tema/canal/a-z': () => routes.azPage(1) }),
+        routes: routes.make({ azSynthetic: true, 'https://www.rtp.pt/play/programas/tema/canal/a-z': () => routes.azPage(1) }),
         now: '2026-11-28T20:00:00Z'
     });
     await page.waitForSelector('.tile[data-key]');

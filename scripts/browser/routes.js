@@ -54,14 +54,14 @@ function azPage(n) {
 // extra: { url: text | (url) => text } checked first.
 function make(extra) {
     return function route(url) {
-        if (extra && extra[url] != null) {
+        if (extra && typeof extra[url] !== 'boolean' && extra[url] != null) {
             return typeof extra[url] === 'function' ? extra[url](url) : extra[url];
         }
         const paged = /^https:\/\/www\.rtp\.pt\/play\/(bg_l_pg|bg_l_pd)\/\?(.*)$/.exec(url);
         if (paged) {
             const q = new URLSearchParams(paged[2]);
             const page = Number(q.get('page'));
-            if (q.get('listtype') === 'az' && paged[1] === 'bg_l_pg') return azPage(page);
+            if (extra && extra.azSynthetic && q.get('listtype') === 'az' && paged[1] === 'bg_l_pg') return azPage(page);
             if (page > 2) return '';
             if (paged[1] === 'bg_l_pd') return fixture('listing-podcasts-2.html');
             return fixture(q.get('listtype') === 'az' ? 'listing-az-2.html' : 'listing-recent-2.html');

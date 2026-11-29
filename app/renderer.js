@@ -360,6 +360,8 @@
         if (next) switchTab(next);
     }
 
+    var TWO_COLUMN = { odGrid: true, odCategories: true, channels: true, programmes: true };
+
     function moveFocus(direction) {
         var list = focusables();
         if (!list.length) return;
@@ -405,8 +407,25 @@
 
         var others = list.filter(function (node) { return regionOf(node) !== region; });
         var horizontal = direction === 'left' || direction === 'right';
-        var next = scanDirection(current, others, direction, horizontal);
-        if (!next && !horizontal) next = scanDirection(current, others, direction, false);
+        var next = null;
+        if (!horizontal && TWO_COLUMN[region]) {
+            // Up and Down in one column of a two-column screen stay in it: the
+            // nearest focusable of the other column (the rail beside the
+            // grid) is not "above" or "below". Past the end of a list that is
+            // still loading, Down asks for more instead. Only the tabs are
+            // reachable from above.
+            var column = others.filter(function (node) {
+                var other = regionOf(node);
+                if (direction === 'up' && other === 'nav') return true;
+                return !TWO_COLUMN[other] && other !== 'nav' && node.getBoundingClientRect().left < current.getBoundingClientRect().right &&
+                    node.getBoundingClientRect().right > current.getBoundingClientRect().left;
+            });
+            next = scanDirection(current, column, direction, true);
+            if (!next && direction === 'down' && state.screen === 'ondemand') maybeLoadMore();
+        } else {
+            next = scanDirection(current, others, direction, horizontal);
+            if (!next && !horizontal) next = scanDirection(current, others, direction, false);
+        }
         if (!next) return;
         // Up past the first row lands on the tab of this screen, not on
         // whichever tab is geometrically nearest.
@@ -1421,19 +1440,28 @@
         if (rowsBelow <= 1) loadMoreList();
     }
 
-    function refreshListStatus() {
+    function refreshListStatus(preferTile) {
         var grid = els.view.querySelector('.odgrid');
         var listing = currentListing();
         if (!grid || !listing) return;
         var old = grid.querySelector('.odstatus');
         var focusedInside = !!old && !!state.focused && old.contains(state.focused);
+        if (focusedInside && listing.busy) {
+            // The viewer is on the retry tile: keep it (and focus) while the
+            // retry runs, and move focus to the first new card when it ends.
+            var title = old.querySelector('.cname');
+            var hint = old.querySelector('.hintline');
+            if (title) title.textContent = T('loading.more');
+            if (hint) hint.textContent = '';
+            return;
+        }
         if (old) old.remove();
         grid.insertAdjacentHTML('beforeend', odStatusHtml(listing));
         if (focusedInside) {
             state.focused = null;
             var retry = grid.querySelector('[data-odloadmore]');
             var tiles = gridTiles();
-            setFocus(retry || tiles[tiles.length - 1] || null);
+            setFocus(retry || preferTile || tiles[tiles.length - 1] || null);
         }
     }
 
@@ -1454,7 +1482,12 @@
         if (status) status.insertAdjacentHTML('beforebegin', html);
         else grid.insertAdjacentHTML('beforeend', html);
         refreshLetters(listing);
-        refreshListStatus();
+        var first = null;
+        if (show.length) {
+            var tilesNow = gridTiles();
+            first = tilesNow[tilesNow.length - show.length] || null;
+        }
+        refreshListStatus(first);
     }
 
     // The next page of the current list, or the next shelves of a hub.
