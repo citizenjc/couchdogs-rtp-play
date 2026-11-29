@@ -251,7 +251,7 @@
 
     function playerHints() {
         if (state.playerKind === 'ondemand') {
-            setHints([['A / Enter', 'Info'], ['B / Esc', 'Back']]);
+            setHints([['A / Enter', 'Play / pause'], ['← →', 'Seek'], ['B / Esc', 'Back']]);
             return;
         }
         setHints([['A / Enter', 'Info'], ['B / Esc', 'Back'], ['LB / RB', 'Channel'], ['1–9', 'Jump']]);
@@ -845,7 +845,10 @@
         // Last line of defence: the player never loads a host RTP's page did
         // not own, even if a future parser path missed the check.
         if (!RTP.isStreamUrl(url)) {
-            showMessage('The stream host changed', { retry: false, backText: 'Back to programme' });
+            showMessage('The stream host changed', {
+                retry: false,
+                backText: state.playerKind === 'ondemand' ? 'Back to programme' : 'Back'
+            });
             messageHints();
             return;
         }
@@ -899,6 +902,44 @@
             els.video.removeAttribute('src');
             els.video.load();
         } catch (e) { /* nothing playing */ }
+    }
+
+    // On-demand controls only apply while the player is open and no error
+    // message owns the buttons. A live channel has no pause or seek here.
+    function ondemandActive() {
+        return state.screen === 'player' && state.playerKind === 'ondemand' &&
+            !els.pmessage.classList.contains('show');
+    }
+
+    function togglePlayback() {
+        if (!ondemandActive()) return;
+        if (els.video.paused) els.video.play().catch(function () { /* not ready yet */ });
+        else els.video.pause();
+        setOverlay(true);
+        renderPlayerOverlay();
+    }
+
+    function seekBy(seconds) {
+        if (!ondemandActive()) return;
+        var video = els.video;
+        var duration = video.duration;
+        var next = video.currentTime + seconds;
+        if (isFinite(duration) && duration > 0) next = Math.min(duration - 0.25, next);
+        video.currentTime = Math.max(0, next);
+        setOverlay(true);
+        renderPlayerOverlay();
+    }
+
+    function timecode(seconds) {
+        if (!isFinite(seconds) || seconds < 0) return '--:--';
+        var total = Math.floor(seconds);
+        var minutes = Math.floor(total / 60);
+        var rest = total % 60;
+        return minutes + ':' + (rest < 10 ? '0' : '') + rest;
+    }
+
+    function ondemandPosition() {
+        return timecode(els.video.currentTime) + ' / ' + timecode(els.video.duration);
     }
 
     function unavailable() {
@@ -981,6 +1022,15 @@
                 mediaType: episode.mediaType
             };
             if (episode.drm) { protectedPlayback(); return; }
+            if (episode.hostBlocked) {
+                showMessage('The stream host changed', {
+                    retry: false,
+                    backText: 'Back to programme',
+                    detail: 'RTP sent this episode from a host the app will not load.'
+                });
+                messageHints();
+                return;
+            }
             if (!episode.hls) { episodeUnavailable(); return; }
             if (!RTP.isStreamUrl(episode.hls)) {
                 showMessage('The stream host changed', { retry: false, backText: 'Back to programme' });
@@ -1012,7 +1062,7 @@
             var bits = [];
             if (episode.programme && episode.programme !== episode.title) bits.push(episode.programme);
             if (episode.date) bits.push(episode.date);
-            bits.push('On demand');
+            bits.push(ondemandPosition());
             els.pnext.textContent = bits.join(' · ');
             return;
         }
@@ -1092,6 +1142,10 @@
                 activate(state.focused);
                 return;
             }
+            if (state.playerKind === 'ondemand') {
+                togglePlayback();
+                return;
+            }
             setOverlay(!state.overlay);
             return;
         }
@@ -1110,6 +1164,11 @@
         var key = event.key;
         if (state.screen === 'player' && state.playerKind === 'live' && /^[1-9]$/.test(key)) {
             jumpToNumber(key);
+            event.preventDefault();
+            return;
+        }
+        if (ondemandActive() && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+            seekBy(key === 'ArrowLeft' ? -10 : 30);
             event.preventDefault();
             return;
         }
@@ -1146,8 +1205,8 @@
         else if (index === 5) { if (state.screen === 'player' && state.playerKind === 'live') channelStep(1); }
         else if (index === 12) moveFocus('up');
         else if (index === 13) moveFocus('down');
-        else if (index === 14) moveFocus('left');
-        else if (index === 15) moveFocus('right');
+        else if (index === 14) { if (ondemandActive()) seekBy(-10); else moveFocus('left'); }
+        else if (index === 15) { if (ondemandActive()) seekBy(30); else moveFocus('right'); }
     }
 
     function pollGamepads() {
@@ -1171,7 +1230,11 @@
                 if (direction !== gamepad.axisDirection || now - gamepad.axisAt > 360) {
                     gamepad.axisDirection = direction;
                     gamepad.axisAt = now;
-                    moveFocus(direction);
+                    if (ondemandActive() && (direction === 'left' || direction === 'right')) {
+                        seekBy(direction === 'left' ? -10 : 30);
+                    } else {
+                        moveFocus(direction);
+                    }
                 }
             } else {
                 gamepad.axisDirection = '';
@@ -1204,6 +1267,14 @@
             renderOffline();
         });
     }
+
+    // The overlay's position line follows playback while it is open; the
+    // 15-second tick is too coarse for a seek to feel like it worked.
+    els.video.addEventListener('timeupdate', function () {
+        if (state.screen === 'player' && state.playerKind === 'ondemand' && state.overlay) {
+            renderPlayerOverlay();
+        }
+    });
 
     // A plain MP3/MP4 cannot report a problem through hls.js, so the element
     // itself says when it gave up. hls.js errors are handled above.
