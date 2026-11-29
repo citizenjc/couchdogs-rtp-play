@@ -43,6 +43,10 @@ left, and the selected channel's programmes on the right. Up and Down move
 inside the rail or the programme list, Left and Right cross between them, and
 moving to a channel row loads its programmes for that day.
 
+B leaves the player, then the list, then the tab. On Live its first press
+shows a short confirmation and a second press within three seconds closes the
+app, which is how the Couchdogs runner returns Home.
+
 ## Run it for development
 
 Without building anything:

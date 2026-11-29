@@ -424,3 +424,21 @@ main::-webkit-scrollbar { display: none; }
     transition: outline-color .12s, transform .12s;
 }
 .button.focus { outline-color: var(--focus); transform: scale(1.05); }
+
+/* A short message above the hint bar, used for the two-press exit. */
+#toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--bar) + 3vh);
+    transform: translateX(-50%) translateY(1vh);
+    padding: 1.4vh 2.6vh;
+    border-radius: 1vh;
+    background: var(--tile);
+    color: var(--text);
+    font: 700 2.2vh Quicksand, system-ui, sans-serif;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .15s, transform .15s;
+    z-index: 20;
+}
+#toast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }

@@ -118,7 +118,8 @@
         poverlay: document.getElementById('poverlay'),
         pnow: document.getElementById('pnow'),
         pnext: document.getElementById('pnext'),
-        pmessage: document.getElementById('pmessage')
+        pmessage: document.getElementById('pmessage'),
+        toast: document.getElementById('toast')
     };
 
     // Keys come from an entity-decoded href, so never build a selector out of
@@ -336,8 +337,36 @@
         }).join('');
     }
 
+    var toastTimer = null;
+
+    function showToast(text, ms) {
+        if (toastTimer) clearTimeout(toastTimer);
+        els.toast.textContent = text;
+        els.toast.classList.add('show');
+        toastTimer = setTimeout(function () {
+            toastTimer = null;
+            els.toast.classList.remove('show');
+        }, ms || 3000);
+    }
+
+    var quitArmedUntil = 0;
+
+    function quitApp() {
+        if (bridge.quit) bridge.quit().catch(function () { /* the window is going */ });
+        else showToast(T('exit.quit'), 1500);
+    }
+
+    // Back on Live ends the app. A first press warns, a second within three
+    // seconds quits, so a stray press does not leave the household at Home.
+    function confirmQuit() {
+        var now = Date.now();
+        if (now < quitArmedUntil) { quitApp(); return; }
+        quitArmedUntil = now + 3000;
+        showToast(T('exit.confirm'), 3000);
+    }
+
     function liveHints() {
-        setHints([['A / Enter', T('hint.watch')], ['←↑↓→', T('hint.move')], ['g', T('hint.guide')], ['B / Esc', T('hint.back')]]);
+        setHints([['A / Enter', T('hint.watch')], ['←↑↓→', T('hint.move')], ['g', T('hint.guide')], ['B / Esc', T('hint.quit')]]);
     }
 
     function guideHints() {
@@ -394,6 +423,7 @@
 
     function renderLive() {
         state.screen = 'live';
+        quitArmedUntil = 0;
         cancelOndemandWait();
         stopPlayback();
         els.player.classList.remove('on');
@@ -1481,7 +1511,7 @@
         if (state.screen === 'programme') { cancelOndemandWait(); renderOndemand(); return; }
         if (state.screen === 'ondemand') { cancelOndemandWait(); renderLive(); return; }
         if (state.screen === 'guide') { renderLive(); return; }
-        // On Live, B does nothing; the home list is where Back would go.
+        confirmQuit();
     }
 
     document.addEventListener('keydown', function (event) {

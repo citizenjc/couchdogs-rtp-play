@@ -8,6 +8,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 // process through this preload.
 if (window.location.protocol === 'file:') {
     contextBridge.exposeInMainWorld('rtp', {
-        get: (url) => ipcRenderer.invoke('rtp:get', url)
+        get: (url) => ipcRenderer.invoke('rtp:get', url),
+        quit: () => ipcRenderer.invoke('app:quit')
     });
 }

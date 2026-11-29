@@ -144,6 +144,14 @@ app.whenReady().then(() => {
         return fetchText(url);
     });
 
+    // The controller's Back at the top level ends the app, which is how the
+    // Couchdogs runner returns to its Home screen.
+    ipcMain.handle('app:quit', (event) => {
+        if (!fromApp(event)) throw new Error('couchdogs: refusing IPC from a foreign frame');
+        if (win) win.close();
+        else app.quit();
+    });
+
     createWindow();
 
     app.on('activate', () => {
