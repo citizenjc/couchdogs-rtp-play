@@ -279,6 +279,17 @@
         };
     }
 
+    // An entry RTP lets the viewer watch again carries the episode's own Play
+    // address, e.g. https://www.rtp.pt/play/p16048/e970193/telejornal. (The
+    // guide's own programme id, p48335 in "/programa/tv/p48335", is not a Play
+    // id: /play/p48335 is an empty page.) Only an https rtp.pt address that is
+    // a play path is kept.
+    function watchAgainPath(url) {
+        var text = String(url || '').trim();
+        var m = /^https:\/\/www\.rtp\.pt(\/play\/[^?#\s]+)$/i.exec(text);
+        return m && isPlayPath(m[1]) && /\/e\d+\//.test(m[1]) ? m[1] : '';
+    }
+
     // The guide JSON is {"_info": {...}, "result": {morning, afternoon,
     // evening: [...]}}, each programme {date: "2026-11-28 21:16:00", name,
     // description, current}. Times are Lisbon wall time, not the container's.
@@ -290,6 +301,7 @@
             (result[slot] || []).forEach(function (item) {
                 if (!item || !item.date) return;
                 programmes.push({
+                    watchAgain: watchAgainPath(item.watch_again_url),
                     start: lisbonToDate(item.date),
                     startText: item.date,
                     name: decodeEntities(item.name || ''),
@@ -1126,6 +1138,7 @@
         parseChannels: parseChannels,
         parseStream: parseStream,
         parseEpg: parseEpg,
+        watchAgainPath: watchAgainPath,
         nowNext: nowNext,
         epgId: epgId,
         hasGuide: hasGuide,

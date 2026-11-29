@@ -353,6 +353,17 @@
         state.holdTabs = false;
 
         var region = regionOf(current);
+        // Left and Right along the day chips change the day: the programmes
+        // follow focus, as the tabs do.
+        if (state.screen === 'guide' && region === 'days' && (direction === 'left' || direction === 'right')) {
+            var days = list.filter(function (node) { return regionOf(node) === 'days'; });
+            var step = days[days.indexOf(current) + (direction === 'left' ? -1 : 1)];
+            if (step) {
+                setFocus(step);
+                setGuideDay(Number(step.dataset.day));
+            }
+            return;
+        }
         var same = list.filter(function (node) {
             return node !== current && regionOf(node) === region;
         });
@@ -516,7 +527,8 @@
     }
 
     function guideHints() {
-        setHints([['A', T('hint.guideOpen')], ['←↑↓→', T('hint.move')], ['LB / RB', T('hint.page')], ['B', T('hint.live')]]);
+        setHints([['A', T('hint.guideOpen')], ['←↑↓→', T('hint.move')], ['LT / RT', T('hint.day')],
+            ['LB / RB', T('hint.page')], ['B', T('hint.live')]]);
     }
 
     function playerHints() {
@@ -672,17 +684,32 @@
             '<span class="cnum">' + channel.number + '</span></div>';
     }
 
+    // The guide reaches back a week (RTP keeps a week of "watch again") and a
+    // couple of days ahead.
+    var GUIDE_PAST = 7;
+    var GUIDE_AHEAD = 2;
+
     function guideDayLabel(offset) {
         if (offset === 0) return T('day.today');
-        if (offset === 1) return T('day.tomorrow');
+        if (offset === -1) return T('day.yesterday');
         return new Intl.DateTimeFormat('pt-PT', {
             timeZone: 'Europe/Lisbon', weekday: 'short', day: 'numeric', month: 'numeric'
         }).format(RTP.addDays(RTP.broadcastDate(new Date()), offset));
     }
 
+    function dayOffsets() {
+        var offsets = [];
+        for (var offset = -GUIDE_PAST; offset <= GUIDE_AHEAD; offset++) offsets.push(offset);
+        return offsets;
+    }
+
+    function dayChip(offset) {
+        return findByData('[data-day]', 'day', String(offset));
+    }
+
     function renderGuide() {
         state.screen = 'guide';
-        state.guideFocusNow = true;
+        state.guideFocusNow = state.guideFocusIndex == null;
         cancelOndemandWait();
         stopPlayback();
         els.player.classList.remove('on');
@@ -701,7 +728,7 @@
         }
 
         els.view.innerHTML =
-            '<div class="tabs">' + [0, 1, 2].map(function (offset) {
+            '<div class="tabs">' + dayOffsets().map(function (offset) {
                 return '<div class="day' + (offset === state.guideDay ? ' sel' : '') +
                     '" data-focus data-region="days" data-day="' + offset + '" role="button">' +
                     escapeHtml(guideDayLabel(offset)) + '</div>';
@@ -713,6 +740,11 @@
 
         var row = findByData('.chan[data-guide-key]', 'guideKey', state.guideKey);
         setFocus(row || firstFocus(), false);
+        var selected = dayChip(state.guideDay);
+        if (selected) {
+            var strip = selected.parentNode;
+            strip.scrollLeft = Math.max(0, selected.offsetLeft - strip.clientWidth / 2 + selected.offsetWidth / 2);
+        }
         loadGuidePanel();
     }
 
@@ -733,7 +765,24 @@
         Array.prototype.forEach.call(els.view.querySelectorAll('[data-day]'), function (chip) {
             chip.classList.toggle('sel', Number(chip.dataset.day) === offset);
         });
+        var chip = dayChip(offset);
+        if (chip) {
+            try { chip.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* old engine */ }
+        }
         loadGuidePanel();
+    }
+
+    // LT / RT, or [ and ], change the day from anywhere in the Guide.
+    function stepGuideDay(delta) {
+        if (state.screen !== 'guide') return;
+        var next = state.guideDay + delta;
+        if (next < -GUIDE_PAST || next > GUIDE_AHEAD) return;
+        setGuideDay(next);
+    }
+
+    // A programme that has finished, as opposed to the one on air or one to come.
+    function guideProgrammeIsPast(programme) {
+        return programme.start < new Date() && !guideProgrammeIsNow(programme);
     }
 
     function loadGuide(key, offset) {
@@ -782,7 +831,20 @@
             playChannelByKey(state.guideKey);
             return;
         }
+        // A finished one that RTP lets the viewer watch again plays its
+        // episode; anything else shows its details.
+        if (guideProgrammeIsPast(programme) && programme.watchAgain) {
+            state.guideFocusIndex = index;
+            playEpisode(programme.watchAgain, { fromGuide: true, title: programme.name, date: dateText(programme.start) });
+            return;
+        }
         showGuideDetails(programme, index);
+    }
+
+    function dateText(date) {
+        return new Intl.DateTimeFormat('pt-PT', {
+            timeZone: 'Europe/Lisbon', day: 'numeric', month: 'short', year: 'numeric'
+        }).format(date);
     }
 
     function showGuideDetails(programme, index) {
@@ -797,6 +859,8 @@
             '<div class="gname">' + escapeHtml(programme.name) + '</div>' +
             (programme.description
                 ? '<p class="gdesc">' + escapeHtml(programme.description) + '</p>' : '') +
+            (guideProgrammeIsPast(programme)
+                ? '<p class="gdesc">' + escapeHtml(T('guide.noReplay')) + '</p>' : '') +
             '</div>' +
             '<div class="grid"><div class="tile action" data-focus data-region="guideDetail"' +
             ' data-action="guidedetailback" role="button"><div class="cname">' +
@@ -841,7 +905,10 @@
                     '" data-guide-programme="' + index + '"' +
                     (current ? ' data-guide-current="1"' : '') + ' role="button">' +
                     '<div class="ptime">' + escapeHtml(rangeText(programme)) + '</div>' +
-                    '<div><div class="pname">' + escapeHtml(programme.name) + '</div>' +
+                    '<div><div class="pname">' +
+                    (programme.watchAgain && programme.start < new Date() && programme !== next.now
+                        ? '<span class="pplay" title="' + escapeHtml(T('guide.canPlay')) + '">▶</span> ' : '') +
+                    escapeHtml(programme.name) + '</div>' +
                     (programme.description
                         ? '<div class="pdesc">' + escapeHtml(programme.description) + '</div>' : '') +
                     '</div></div>';
@@ -1872,18 +1939,24 @@
         clearFocus();
     }
 
-    function playEpisode(path) {
+    // options.fromGuide: a Guide programme watched again. It names itself (the
+    // programme page behind the viewer, if any, is another programme) and B
+    // returns to the Guide.
+    function playEpisode(path, options) {
         if (!RTP.isPlayPath(path)) return;
+        options = options || {};
         if (state.screen !== 'player') state.returnScreen = state.screen;
         state.screen = 'player';
         state.playerKind = 'ondemand';
         renderPlayerControls();
-        state.od.episodeKey = path;
-        var programme = state.od.programme;
+        var programme = options.fromGuide ? null : state.od.programme;
+        if (!options.fromGuide) state.od.episodeKey = path;
         state.playerEpisode = {
             path: path,
-            title: (programme && programme.name) || T('od.episode'),
-            programme: (programme && programme.name) || '',
+            title: options.title || (programme && programme.name) || T('od.episode'),
+            programme: options.title || (programme && programme.name) || '',
+            date: options.date || '',
+            fromGuide: !!options.fromGuide,
             mediaType: ''
         };
         var token = ++state.playerToken;
@@ -1902,9 +1975,10 @@
             var episode = RTP.parseEpisode(html);
             state.playerEpisode = {
                 path: path,
-                title: episode.episodeTitle || episode.name || (programme && programme.name) || T('od.episode'),
-                programme: (programme && programme.name) || episode.programmeTitle || '',
-                date: episode.episodeDate || '',
+                title: episode.episodeTitle || options.title || episode.name || (programme && programme.name) || T('od.episode'),
+                programme: options.title || (programme && programme.name) || episode.programmeTitle || '',
+                date: episode.episodeDate || options.date || '',
+                fromGuide: !!options.fromGuide,
                 mediaType: episode.mediaType
             };
             if (episode.drm) { protectedPlayback(); return; }
@@ -2005,7 +2079,9 @@
     function playerAction(action) {
         if (action === 'retry') {
             if (state.playerKind === 'ondemand' && state.playerEpisode) {
-                playEpisode(state.playerEpisode.path);
+                var again = state.playerEpisode;
+                playEpisode(again.path, again.fromGuide
+                    ? { fromGuide: true, title: again.programme, date: again.date } : undefined);
             } else {
                 openChannel(state.channelIndex);
             }
@@ -2019,6 +2095,7 @@
 
     function leavePlayer() {
         var wasOnDemand = state.playerKind === 'ondemand';
+        var fromGuide = !!(state.playerEpisode && state.playerEpisode.fromGuide);
         state.playerToken++;
         stopPlayback();
         hideMessage();
@@ -2029,7 +2106,7 @@
         state.playerKind = 'live';
         state.playerEpisode = null;
         clearFocus();
-        if (wasOnDemand && state.od.programme) {
+        if (wasOnDemand && !fromGuide && state.od.programme) {
             renderProgramme();
             return;
         }
@@ -2123,6 +2200,7 @@
             else if (state.screen !== 'player') pageMove('down');
             event.preventDefault();
         }
+        else if (key === '[' || key === ']') { stepGuideDay(key === '[' ? -1 : 1); event.preventDefault(); }
         else if (key === 'g' || key === 'G') { if (state.screen !== 'player') showScreen('guide'); event.preventDefault(); }
         else if (key === 'l' || key === 'L') { if (state.screen !== 'player') showScreen('live'); event.preventDefault(); }
         else if (key === 'i' || key === 'I') { if (state.screen === 'player') toggleOverlay(); event.preventDefault(); }
@@ -2174,6 +2252,8 @@
             if (state.screen === 'player' && state.playerKind === 'live') channelStep(1);
             else if (state.screen !== 'player') pageMove('down');
         }
+        else if (index === 6) stepGuideDay(-1);
+        else if (index === 7) stepGuideDay(1);
         else if (index === 12) moveFocus('up');
         else if (index === 13) moveFocus('down');
         else if (index === 14) { if (ondemandActive() && !playerControlFocused()) seekBy(-10); else moveFocus('left'); }

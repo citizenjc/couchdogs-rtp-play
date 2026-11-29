@@ -221,7 +221,19 @@ main, .rail, .programmes, .odrail, .odgrid {
 .tile.action .hintline { color: var(--dim); font-size: 1.9vh; }
 
 /* The guide: day chips, a channel rail, the programmes for the selected day. */
-.tabs { display: flex; gap: 1.2vh; margin: 1vh 0 2vh; }
+/* The day chips: ten of them, so the row scrolls on its own. */
+.tabs {
+    display: flex;
+    gap: 1.2vh;
+    position: relative;
+    margin: 0 calc(-1 * var(--room)) 1vh;
+    padding: var(--room);
+    overflow-x: auto;
+    scrollbar-width: none;
+    touch-action: pan-x;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.day { flex: none; white-space: nowrap; }
 .day {
     padding: 1.2vh 2.6vh;
     border-radius: 1vh;
@@ -569,3 +581,6 @@ main, .rail, .programmes, .odrail, .odgrid {
 
 /* The line at the end of a growing list: "loading more", or a retry. */
 .odstatus { grid-column: 1 / -1; min-height: 4vh; margin: 0; }
+
+/* A finished programme RTP lets the viewer watch again. */
+.pplay { color: var(--focus); font-size: 1.7vh; margin-right: .6vh; }

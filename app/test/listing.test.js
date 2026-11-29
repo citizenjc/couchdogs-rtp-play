@@ -123,3 +123,24 @@ test('a shelf gives programme cards with their image, never an episode id', () =
     assert.ok(cards[0].image.startsWith('https://cdn-images.rtp.pt/'));
     assert.equal(RTP.parseShelfProgrammes(fixture('shelf-most-popular.html')).length, 10);
 });
+
+test('a guide entry carries the episode RTP lets the viewer watch again, and only that', () => {
+    const guide = RTP.parseEpg(fixture('epg-rtp1-past.json'));
+    assert.equal(guide.programmes.length, 20);
+    const telejornal = guide.programmes.find((p) => p.name === 'Telejornal');
+    assert.equal(telejornal.watchAgain, '/play/p16048/e970193/telejornal');
+    assert.equal(guide.programmes.filter((p) => p.watchAgain).length, 12);
+    const none = guide.programmes.find((p) => p.name === 'Televendas');
+    assert.equal(none.watchAgain, '');
+});
+
+test('the watch-again address must be an https rtp.pt play episode', () => {
+    assert.equal(RTP.watchAgainPath('https://www.rtp.pt/play/p16048/e970193/telejornal'), '/play/p16048/e970193/telejornal');
+    assert.equal(RTP.watchAgainPath('http://www.rtp.pt/play/p16048/e970193/telejornal'), '');
+    assert.equal(RTP.watchAgainPath('https://evil.example/play/p16048/e970193/telejornal'), '');
+    assert.equal(RTP.watchAgainPath('https://www.rtp.pt/play/p16048/telejornal'), '');
+    assert.equal(RTP.watchAgainPath('https://www.rtp.pt/play/p1/e2/x/../../y'), '');
+    assert.equal(RTP.watchAgainPath(''), '');
+    // The guide's own programme id is not a Play id: the guide URL is not used.
+    assert.equal(RTP.watchAgainPath('https://www.rtp.pt/programa/tv/p48335'), '');
+});

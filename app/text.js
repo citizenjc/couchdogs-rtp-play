@@ -117,6 +117,9 @@
         'guide.future': 'Programa futuro',
         'day.today': 'Hoje',
         'day.tomorrow': 'Amanhã',
+        'day.yesterday': 'Ontem',
+        'guide.noReplay': 'Este programa já terminou e a RTP não o disponibiliza para rever.',
+        'guide.canPlay': 'Pode ser visto outra vez',
 
         'player.next': 'A seguir',
         'player.liveRadio': 'Rádio em direto',

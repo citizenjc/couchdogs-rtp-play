@@ -68,6 +68,8 @@ function make(extra) {
             return fixture(shelf[1] === 'most-popular' ? 'shelf-most-popular.html' : 'shelf-highlights.html')
                 .replace(/\/play\/p(\d+)\/([a-z0-9-]+)/g, '/play/p$1' + k + '/$2-' + k);
         }
+        if (url === 'https://www.rtp.pt/play/p16046/e970013/bom-dia-portugal') return fixture('episode-clear.html');
+        if (url === 'https://www.rtp.pt/play/p16884/e969946/a-escrava-isaura') return fixture('episode-drm.html');
         if (url.indexOf('streaming-live.rtp.pt') >= 0) return '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nchunklist.m3u8\n';
         if (FIXED[url]) return fixture(FIXED[url]);
         if (/^https:\/\/www\.rtp\.pt\/play\/programas\/[a-z0-9-]+\/canal$/.test(url)) return fixture('listing-recent.html');
@@ -75,6 +77,10 @@ function make(extra) {
         if (/^https:\/\/www\.rtp\.pt\/play\/(?:zigzag\/)?p\d+\/[a-z0-9-]+\/?$/.test(url)) return fixture('programme.html');
         if (url.indexOf('/EPG/json/') >= 0) {
             const id = Number((/\/tv\/(\d+)\//.exec(url) || [])[1]);
+            const day = (/\/(\d+)-(\d+)-(\d+)\/lis/.exec(url) || []).slice(1).map(Number);
+            // Days before the 28th are past days: RTP's guide lists what can be watched again.
+            if (id === 1 && day[2] === 2026 && day[1] === 11 && day[0] < 28) return fixture('epg-rtp1-past.json');
+            if (id === 1 && day[2] === 2026 && day[1] === 11 && day[0] > 29) return fixture('epg-rtp1.json');
             if (id === 1) return fixture(url.indexOf('/29-11-2026/') >= 0 ? 'epg-rtp1-late.json' : 'epg-rtp1.json');
             if (id === 3 || id === 9) return fixture('epg-rtpacores.json');
         }
