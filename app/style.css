@@ -120,6 +120,13 @@ main {
 }
 main::-webkit-scrollbar { display: none; }
 
+/* Touch and wheel scrolling for the page and the Guide columns. */
+main, .rail, .programmes {
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+
 /* The focus outline is drawn inside the control. A scroll container clips
    anything outside it, which cropped the ring on the top letter and category
    chips; an inset outline cannot be cropped. */
