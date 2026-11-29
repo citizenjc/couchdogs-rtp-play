@@ -97,6 +97,7 @@ function createWindow() {
         width: 1920,
         height: 1080,
         fullscreen: true,
+        kiosk: true,
         autoHideMenuBar: true,
         backgroundColor: '#121318',
         title: 'RTP Play',
