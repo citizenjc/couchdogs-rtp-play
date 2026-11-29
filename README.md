@@ -6,13 +6,15 @@ endorsed by RTP, and it uses RTP's public pages and streams the way a browser
 does: no proxy, no DRM, no account and no bundled catalogue or guide data.
 
 The interface is European Portuguese; the strings live in app/text.js so a
-second locale can be added later. The app has five screens. **Live** is a
-grid of RTP's TV and radio channels with the current and next programme.
-**Guide** shows one channel at a time, today and the next two days. **On
-demand** lists RTP Play's programmes by recent items and category, with a
-letter filter that only shows letters in the loaded list. **Programme** shows
-one programme's description, its season chips and its episodes, with a way to
-load older episodes. **Player** goes
+second locale can be added later. The three tabs are RTP's own words:
+**Direto** is a grid of RTP's TV and radio channels with the current and next
+programme. **Guia** shows one channel at a time, a week back, today and two
+days ahead; a finished programme that RTP lets you watch again carries a play
+glyph and A plays it. **Programas** lists RTP Play's programmes by Recentes,
+an A-Z index, the site's own sections (Séries, Desporto, DOCS, ZigZag, Palco,
+Podcasts) and RTP's categories; every list loads the next page as focus nears
+its end. A **programme** shows one programme's description, its season chips
+and its episodes, which also load as you move down. **Player** goes
 fullscreen with channel up/down and number keys for live, an info overlay for
 both, play/pause and seek for on demand, and B always goes back.
 Arrows/Enter/Escape and the Gamepad API (the virtual Xbox pad Couchdogs gives
@@ -29,6 +31,10 @@ recipe, icon and Dockerfile live in the
 
 ## Focus and keys
 
+The tabs: Up from the first row of any screen goes to the tab of that screen,
+Left and Right on the tab row open the neighbouring screen at once (the content
+follows focus; focus stays on the tab) and Down returns to the item you left.
+
 Focus is grouped into regions: the header tabs; the live grids; the guide's
 day tabs, channel rail and programme list; the on-demand category rail, letter
 row and programme grid; a programme's season chips and episode list; action
@@ -40,20 +46,25 @@ cross into a region whose vertical span overlaps the current item, so a
 right press from a card does not jump into the letter row. Vertical moves may
 fall back to the nearest region above or below.
 
-The Guide follows that model directly: days across the top, channels down the
+The Guide follows that model directly: days across the top (Left and Right on
+a day change it, and so do LT/RT, or [ and ], from anywhere), channels down the
 left, and the selected channel's programmes on the right. Up and Down move
 inside the rail or the programme list, Left and Right cross between them, and
 moving to a channel row loads its programmes for that day. A on a channel row
-or a now-airing programme opens that channel; A on a future programme opens
-its details, and B returns to the row.
+or a now-airing programme opens that channel; A on a finished programme with a
+play glyph plays that episode (a protected one says so) and B returns to the
+same day and row; A on any other finished or a future programme opens its
+details, and B returns to the row.
 
 Every move scrolls the focused item fully into view with about one row of
 context around it. LB/RB, or PageUp/PageDown, move about one screen in the
 current list or grid; the hint bar shows the key while a TV-style list is open.
 
-With a mouse or touch, every tab, chip, card and row is tappable. A round
-back button appears after pointer input and hides on the next pad or keyboard
-press. Tapping the player toggles its overlay; on demand the overlay has
+With a mouse or touch, every tab, chip, card and row is tappable. A back
+chip appears left of the tabs after pointer input, only on a programme page or
+a Guide programme's details (never on the three top-level tabs, and never over
+the logo), and hides on the next pad or keyboard press. Over the player it
+shows only while the overlay does. Tapping the player toggles its overlay; on demand the overlay has
 Back, -10 s, play/pause and +30 s controls, also reachable with the pad.
 
 B leaves the player, then the list, then the tab. On Live its first press
@@ -65,9 +76,23 @@ app, which is how the Couchdogs runner returns Home.
 Without building anything:
 
 ```bash
-npm test                                  # parser tests, saved fixtures
+npm test                                  # parser and fetch tests, saved fixtures
 node --test app/test/*.test.js            # the same, on Node 22
 ```
+
+The screens have headless-Chromium checks (any playwright-core and Chromium;
+point `PLAYWRIGHT_CORE` and `CHROMIUM` at them), each driving the real app
+through a fake bridge that answers from the fixtures:
+
+```bash
+for c in back-chip tabs focus-clip paging guide; do node scripts/browser/$c.js; done
+SMOOTH=1 node scripts/browser/focus-clip.js   # with smooth scrolling on
+REQUEST_COUNTER=/tmp/n node scripts/browser/live-coverage.js Palco Saúde   # real rtp.pt, a few dozen requests
+```
+
+`focus-clip` focuses every focusable on every screen at 1920x1080 and
+3840x2160 and requires its ring to lie inside every scrolling ancestor and the
+viewport. `live-coverage` is the only check that touches rtp.pt.
 
 For the real app, use Electron 45 (the version the store image pins). A system
 Electron works:
@@ -108,7 +133,7 @@ what it returns. The app reads:
 |---|---|---|
 | Live channel list | `https://www.rtp.pt/play/direto` | One block per channel with its key, logo and current programme. 13 TV and 12 radio entries on 2026-11-28. |
 | Clear live HLS | `let hls_url` on `/play/direto/<key>` | All channels except RTP1/RTP2 are clear. RTP Notícias uses the DVR path, radio uses `/liveradio/`. |
-| Guide | `https://www.rtp.pt/EPG/json/rtp-channels-page/list-grid/tv/<id>/<D-M-YYYY>/lis` | RTP's own EPG JSON, 8 channels, today and the next days. Channel ids are not the page's ids; see `EPG_IDS` in `rtp.js`. |
+| Guide | `https://www.rtp.pt/EPG/json/rtp-channels-page/list-grid/tv/<id>/<D-M-YYYY>/lis` | RTP's own EPG JSON, 8 channels, a week back and the next days. Channel ids are not the page's ids; see `EPG_IDS` in `rtp.js`. An entry that can be watched again carries `watch_again_url`, the episode's own Play address (the `/programa/tv/p<id>` in `url` is the guide's id, not a Play id). |
 | RTP1/RTP2 | `smil:rtp1HD.smil` and `smil:rtp2.smil` | The site's own RTP1/RTP2 HLS is FairPlay and the DASH is Widevine. These older clear renditions still answer; they are undocumented, so the app health-checks the master playlist and shows "This channel is not available right now" instead of a blank player. |
 | On-demand catalogue | `https://www.rtp.pt/play/programas` and `/play/programas/<category>/canal` | Listings are server-rendered cards, one per episode (`/play/p<id>/e<epid>/<slug>`). The programme name comes from the slug, and each programme appears once even when two seasons use different p-ids. |
 | Programme and episodes | `https://www.rtp.pt/play/p<id>/<slug>` | `<h1>`, description, image, the season `<select>` and the current season's episode cards. `/play/bg_l_ep/` returns the next page, keyed by the page's `last_id`. Radio pages use podcast cards with their own titles and dates. |
@@ -123,9 +148,18 @@ page each time it starts a stream rather than caching a stream URL.
 
 On demand uses the same data path. The catalogue and programme pages are read
 when selected; an episode page is read only when an episode is chosen, because
-the stream URL and the DRM flag live there. The catalogue shows RTP's first
-page for Recent and for each category, and the letter row only offers letters
-that occur in that list. A programme shows its season chips and the current
+the stream URL and the DRM flag live there. A listing is paged: the HTML page is page 1 and
+`/play/bg_l_pg/` (`bg_l_pd/` for Podcasts) answers page 2, 3 and so on until it
+is empty, asked with the `X-Requested-With` header the site's own script
+sends (a plain request gets an empty body). Page numbers are the offset, so a
+page does not need the one before it. The A-Z index is the same listing with
+`listtype=az`, sorted by title with punctuation first; a letter loads pages
+until it arrives. Séries, Desporto, DOCS, ZigZag and Palco are hub pages whose
+rows ("shelves") are listed in a script (`homepageShelfs`) and fetched one
+request each from `/play/shelf/<type>?...`. Programmes RTP has moved redirect
+(ZigZag ones live under `/play/zigzag/p<id>/`): the main process follows up to
+three redirects, each only to https on rtp.pt. The letter row of a category
+only offers letters that occur in what is loaded. A programme shows its season chips and the current
 season's first page of episodes; "Load older episodes" follows the page's
 `last_id` for the next page, so a daily news archive is reachable without a
 mouse. The count says how many episodes are loaded and, when RTP publishes it,
