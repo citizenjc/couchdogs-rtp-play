@@ -2345,9 +2345,6 @@
             overlayTimer = null;
             if (!playerOverlayActive()) return;
             if (state.playerKind === 'ondemand' && els.video.paused) return;
-            // A control with the focus ring stays until the viewer moves off
-            // it, or a live channel could lose the favourite action mid-press.
-            if (state.focused && els.poverlay.contains(state.focused)) { armOverlayHide(); return; }
             setOverlay(false);
         }, 4000);
     }
