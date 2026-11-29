@@ -304,6 +304,37 @@
         setFocus(landingIn(current, otherMembers, direction) || next);
     }
 
+    // LB/RB move about one screen in a list or grid, staying in the same
+    // column where possible. At the end they fall back to a normal move, so
+    // the next region is still reachable.
+    function pageMove(direction) {
+        var list = focusables();
+        if (!list.length) return;
+        var current = state.focused && list.indexOf(state.focused) >= 0 ? state.focused : null;
+        if (!current) { setFocus(list[0]); return; }
+        var region = regionOf(current);
+        var peers = list.filter(function (node) { return regionOf(node) === region; });
+        if (peers.length < 2) { moveFocus(direction); return; }
+
+        var from = current.getBoundingClientRect();
+        var distance = Math.max(12 * window.innerHeight / 100, els.view.clientHeight * 0.75);
+        var best = null;
+        var bestScore = Infinity;
+        peers.forEach(function (node) {
+            if (node === current) return;
+            var rect = node.getBoundingClientRect();
+            var dx = (rect.left + rect.width / 2) - (from.left + from.width / 2);
+            var dy = (rect.top + rect.height / 2) - (from.top + from.height / 2);
+            if (direction === 'down' && dy < distance * 0.35) return;
+            if (direction === 'up' && dy > -distance * 0.35) return;
+            var forward = direction === 'down' ? dy : -dy;
+            var score = Math.abs(forward - distance) + Math.abs(dx) * 0.6;
+            if (score < bestScore) { bestScore = score; best = node; }
+        });
+        if (best) setFocus(best);
+        else moveFocus(direction);
+    }
+
     function activate(node) {
         if (!node) return;
         if (node.dataset.nav) { showScreen(node.dataset.nav); return; }
@@ -366,11 +397,11 @@
     }
 
     function liveHints() {
-        setHints([['A / Enter', T('hint.watch')], ['←↑↓→', T('hint.move')], ['g', T('hint.guide')], ['B / Esc', T('hint.quit')]]);
+        setHints([['A / Enter', T('hint.watch')], ['←↑↓→', T('hint.move')], ['LB / RB', T('hint.page')], ['g', T('hint.guide')], ['B / Esc', T('hint.quit')]]);
     }
 
     function guideHints() {
-        setHints([['A / Enter', T('hint.watch')], ['← →', T('hint.day')], ['↑ ↓', T('hint.channel')], ['B / Esc', T('hint.live')]]);
+        setHints([['A / Enter', T('hint.watch')], ['← →', T('hint.day')], ['↑ ↓', T('hint.channel')], ['LB / RB', T('hint.page')], ['B / Esc', T('hint.live')]]);
     }
 
     function playerHints() {
@@ -382,11 +413,11 @@
     }
 
     function ondemandHints() {
-        setHints([['A / Enter', T('hint.open')], ['←↑↓→', T('hint.move')], ['B / Esc', T('hint.live')]]);
+        setHints([['A / Enter', T('hint.open')], ['←↑↓→', T('hint.move')], ['LB / RB', T('hint.page')], ['B / Esc', T('hint.live')]]);
     }
 
     function programmeHints() {
-        setHints([['A / Enter', T('hint.choose')], ['←↑↓→', T('hint.move')], ['B / Esc', T('hint.programmes')]]);
+        setHints([['A / Enter', T('hint.choose')], ['←↑↓→', T('hint.move')], ['LB / RB', T('hint.page')], ['B / Esc', T('hint.programmes')]]);
     }
 
     function messageHints() {
@@ -1532,8 +1563,16 @@
         else if (key === 'ArrowDown') { moveFocus('down'); event.preventDefault(); }
         else if (key === 'Enter' || key === ' ') { ok(); event.preventDefault(); }
         else if (key === 'Escape' || key === 'Backspace') { back(); event.preventDefault(); }
-        else if (key === 'PageUp') { if (state.screen === 'player' && state.playerKind === 'live') channelStep(-1); event.preventDefault(); }
-        else if (key === 'PageDown') { if (state.screen === 'player' && state.playerKind === 'live') channelStep(1); event.preventDefault(); }
+        else if (key === 'PageUp') {
+            if (state.screen === 'player' && state.playerKind === 'live') channelStep(-1);
+            else if (state.screen !== 'player') pageMove('up');
+            event.preventDefault();
+        }
+        else if (key === 'PageDown') {
+            if (state.screen === 'player' && state.playerKind === 'live') channelStep(1);
+            else if (state.screen !== 'player') pageMove('down');
+            event.preventDefault();
+        }
         else if (key === 'g' || key === 'G') { if (state.screen !== 'player') showScreen('guide'); event.preventDefault(); }
         else if (key === 'l' || key === 'L') { if (state.screen !== 'player') showScreen('live'); event.preventDefault(); }
         else if (key === 'i' || key === 'I') { if (state.screen === 'player') toggleOverlay(); event.preventDefault(); }
@@ -1556,8 +1595,14 @@
         if (index === 0) ok();
         else if (index === 1) back();
         else if (index === 3) toggleOverlay();
-        else if (index === 4) { if (state.screen === 'player' && state.playerKind === 'live') channelStep(-1); }
-        else if (index === 5) { if (state.screen === 'player' && state.playerKind === 'live') channelStep(1); }
+        else if (index === 4) {
+            if (state.screen === 'player' && state.playerKind === 'live') channelStep(-1);
+            else if (state.screen !== 'player') pageMove('up');
+        }
+        else if (index === 5) {
+            if (state.screen === 'player' && state.playerKind === 'live') channelStep(1);
+            else if (state.screen !== 'player') pageMove('down');
+        }
         else if (index === 12) moveFocus('up');
         else if (index === 13) moveFocus('down');
         else if (index === 14) { if (ondemandActive()) seekBy(-10); else moveFocus('left'); }
