@@ -22,6 +22,8 @@ category rail, programme/episode cards or player config the parsers read.
 |---|---|
 | `programas.html` | `https://www.rtp.pt/play/programas` (category rail and six cards) |
 | `programme.html` | `https://www.rtp.pt/play/p16194/jornal-2` (header and four episodes) |
+| `programme-seasons.html` | `https://www.rtp.pt/play/p16194/jornal-2` (season select, two episodes, last id and total) |
+| `programme-radio.html` | `https://www.rtp.pt/play/p7496/noticiario-nacional` (two podcast cards, last id and total) |
 | `episode-clear.html` | `https://www.rtp.pt/play/p16194/e970893/jornal-2` (clear HLS + DASH, plus the older decoy) |
 | `episode-drm.html` | `https://www.rtp.pt/play/p13192/e970707/cinco-dias-cinco-noites` (FairPlay HLS + Widevine DASH) |
 | `episode-drm-inline.html` | `https://www.rtp.pt/play/p11658/e970663/nefertine-no-nilo` (inline `fps`) |

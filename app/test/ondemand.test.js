@@ -54,6 +54,94 @@ test('a programme page gives its name, description, image and episodes', () => {
     assert.equal(programme.episodes[0].date, '28 nov. 2026');
 });
 
+test('a programme page gives its seasons, last id and honest total', () => {
+    const programme = RTP.parseProgramme(fixture('programme-seasons.html'));
+
+    assert.equal(programme.name, 'Jornal 2');
+    assert.deepEqual(programme.seasons.map((s) => s.path), [
+        '/play/p16194/jornal-2',
+        '/play/p14285/jornal-2',
+        '/play/p12676/jornal-2'
+    ]);
+    assert.deepEqual(programme.seasons.map((s) => s.label), [
+        'Temporada 2026', 'Temporada 2025', 'Temporada 2024'
+    ]);
+    assert.equal(programme.seasons[0].selected, true);
+    assert.equal(programme.seasons[1].selected, false);
+    assert.equal(programme.lastId, '968392');
+    assert.equal(programme.total, 327);
+    assert.equal(programme.episodes.length, 2);
+    assert.equal(programme.episodes[0].title, '');
+    assert.equal(programme.episodes[0].date, '28 nov. 2026');
+});
+
+test('a radio programme page gives podcast titles and dates', () => {
+    const programme = RTP.parseProgramme(fixture('programme-radio.html'));
+
+    assert.equal(programme.name, 'Noticiário Nacional');
+    assert.equal(programme.seasons.length, 0);
+    assert.equal(programme.lastId, '970814');
+    assert.equal(programme.total, 28626);
+    assert.equal(programme.episodes.length, 2);
+    assert.equal(programme.episodes[0].kind, 'audio');
+    assert.match(programme.episodes[0].title, /23h Abel Ferreira/);
+    assert.match(programme.episodes[1].title, /Alterações ao ISP/);
+    assert.equal(programme.episodes[0].date, '28 nov. 2026');
+});
+
+test('the next episode page gives more episodes and the next last id', () => {
+    const html = `
+        <article class="episode-article"><a href="/play/p16194/e968144/jornal-2">
+            <div class="episode-date">16 nov. 2026</div></a></article>
+        <div class='last_id sr-only'>965675</div>
+        <script>document.getElementById("totalEpisodes").innerHTML = "327 ";</script>`;
+    const page = RTP.parseEpisodePage(html);
+
+    assert.deepEqual(page.episodes.map((e) => e.id), ['968144']);
+    assert.equal(page.lastId, '965675');
+    assert.equal(page.total, 327);
+});
+
+test('the episode page URL carries the programme id, last id and media kind', () => {
+    const tv = { id: 'p16194', episodes: [{ kind: 'video' }] };
+    const radio = { id: 'p7496', episodes: [{ kind: 'audio' }] };
+    const url = RTP.episodePageUrl(tv, '968392', 2);
+
+    assert.match(url, /^https:\/\/www\.rtp\.pt\/play\/bg_l_ep\/\?/);
+    assert.match(url, /[?&]stamp=968392&/);
+    assert.match(url, /[?&]listProgram=16194&/);
+    assert.match(url, /[?&]type=tv&/);
+    assert.match(RTP.episodePageUrl(radio, '970814', 3), /[?&]type=radio&/);
+    assert.equal(RTP.episodePageUrl(tv, '', 2), '');
+});
+
+test('a programme with two season p-ids appears once in the catalogue', () => {
+    const html = `
+        <article class="episode-article"><a href="/play/p17271/e1/conversas-e-controversias" title="Aceder a Conversas e Controvérsias - Com Pedro">
+            <p class="episode-title">Conversas e Controvérsias</p></a></article>
+        <article class="episode-article"><a href="/play/p9000/e2/conversas-e-controversias" title="Aceder a Conversas e Controvérsias - Outro">
+            <p class="episode-title">Conversas e Controvérsias</p></a></article>
+        <article class="episode-article"><a href="/play/p10/e3/show" title="Aceder a Show">
+            <p class="episode-title">Show</p></a></article>`;
+    const programmes = RTP.parseProgrammes(html);
+
+    assert.equal(programmes.length, 2);
+    assert.deepEqual(programmes.map((p) => p.name), ['Conversas e Controvérsias', 'Show']);
+});
+
+test('catalogue tiles use the programme name from the slug, not the episode title', () => {
+    const cards = RTP.parseCards(fixture('programas.html'));
+    const radio = cards.find((c) => c.id === 'p7496');
+    const jornal = cards.find((c) => c.id === 'p16194');
+
+    assert.equal(radio.name, 'Noticiário Nacional');
+    assert.equal(jornal.name, 'Jornal 2');
+    const accented = RTP.parseProgrammes(`
+        <article class="episode-article"><a href="/play/p1/e1/a-espera-da-festa" title="Aceder a &quot;À Espera da Festa&quot; - Especial">
+            <p class="episode-title">A Espera da Festa</p></a></article>`)[0];
+    assert.equal(accented.name, 'À Espera da Festa');
+});
+
 test('a programme page keeps only its own episodes, not related-programme cards', () => {
     const html = `
         <link rel="canonical" href="https://www.rtp.pt/play/p10/show">

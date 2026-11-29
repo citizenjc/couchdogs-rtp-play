@@ -383,22 +383,69 @@
         return ORIGIN + '/play/programas';
     }
 
-    function cardName(body, path) {
-        var name = stripTags(firstMatch(body, /<p\b[^>]*class="[^"]*\bepisode-title\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i));
-        if (!name) {
-            name = decodeEntities(firstMatch(body, /<a\b[^>]*\btitle="([^"]+)"/i))
-                .replace(/^Aceder a\s+/i, '');
-        }
-        if (!name) {
-            name = decodeEntities(firstMatch(body, /<img\b[^>]*\balt="Imagem do Programa \/ Episi[^"]*? - ([^"]+)"/i));
-        }
-        if (!name) {
-            var bits = String(path || '').split('/');
-            var slug = bits[bits.length - 1] || '';
-            if (/^e\d+$/i.test(slug)) slug = bits[bits.length - 2] || '';
-            name = slug.replace(/-/g, ' ');
-        }
-        return name;
+    function plainText(value) {
+        var text = String(value || '').replace(/\s+/g, ' ').trim();
+        if (text.normalize) text = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        return text.toLowerCase();
+    }
+
+    function sameText(a, b) {
+        var left = plainText(a).replace(/[^a-z0-9]/g, '');
+        var right = plainText(b).replace(/[^a-z0-9]/g, '');
+        return !!left && left === right;
+    }
+
+    function slugOf(path) {
+        var bits = String(path || '').split('/');
+        var slug = bits[bits.length - 1] || '';
+        if (/^e\d+$/i.test(slug)) slug = bits[bits.length - 2] || '';
+        return slug;
+    }
+
+    function titleCase(word) {
+        return word ? word.charAt(0).toUpperCase() + word.slice(1) : '';
+    }
+
+    // Portuguese titles keep their short connectors lowercase after the
+    // first word: "Conversas e Controvérsias", not "Conversas E ...".
+    var SMALL_WORDS = {
+        a: 1, o: 1, as: 1, os: 1, e: 1, de: 1, da: 1, do: 1,
+        das: 1, dos: 1, em: 1, para: 1, com: 1
+    };
+
+    // The slug is the programme's own name on an episode card. The card's
+    // title is one episode's title, so it cannot name the tile or the letter
+    // filter. Use the slug for the words, and take accented spellings from
+    // the card title when the same word appears there.
+    function nameFromSlug(path) {
+        return slugOf(path).split('-').filter(Boolean).map(function (word, index) {
+            if (index > 0 && Object.prototype.hasOwnProperty.call(SMALL_WORDS, word)) return word;
+            return titleCase(word);
+        }).join(' ');
+    }
+
+    function withAccents(name, source) {
+        var map = {};
+        String(source || '').split(/\s+/).forEach(function (word) {
+            var clean = word.replace(/^[^0-9A-Za-z\u00c0-\u024f]+|[^0-9A-Za-z\u00c0-\u024f]+$/g, '');
+            var key = plainText(clean).replace(/[^a-z0-9]/g, '');
+            if (key && !Object.prototype.hasOwnProperty.call(map, key)) map[key] = clean;
+        });
+        return String(name || '').split(' ').map(function (word) {
+            var key = plainText(word).replace(/[^a-z0-9]/g, '');
+            return map[key] || word;
+        }).join(' ');
+    }
+
+    function cardTitle(body) {
+        var podcast = stripTags(firstMatch(body,
+            /<p\b[^>]*class="[^"]*\bpodcast-title\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i));
+        if (podcast) return podcast;
+        var title = decodeEntities(firstMatch(body, /<a\b[^>]*\btitle="([^"]+)"/i))
+            .replace(/^(?:Aceder a|Ouvir epis[^ ]*)\s+/i, '');
+        if (title) return title;
+        return decodeEntities(firstMatch(body,
+            /<img\b[^>]*\balt="Imagem do Programa \/ Episi[^"]*? - ([^"]+)"/i));
     }
 
     // Cards on the recent, category and A-Z pages:
@@ -408,14 +455,15 @@
     //       <p class="episode-title">Jornal 2</p><div class="episode-date">...</div>
     //     </a>
     //   </article>
-    // The card is one episode; the programme is the p<id> part. The first card
-    // for a programme is its latest episode, so the list becomes a programme
-    // catalogue by keeping the first card per id.
+    // Radio programme pages use <a class="vod-audio"> around article.podcast-item
+    // with a podcast-title and podcast-date instead. Both are one episode; the
+    // programme is the p<id> part and its name is the slug.
     function parseCards(html) {
-        var re = /<article\b[^>]*\bclass="[^"]*\bepisode-article\b[^"]*"[^>]*>([\s\S]*?)<\/article>/gi;
+        var text = html || '';
         var cards = [];
+        var re = /<article\b[^>]*\bclass="[^"]*\bepisode-article\b[^"]*"[^>]*>([\s\S]*?)<\/article>/gi;
         var m;
-        while ((m = re.exec(html || ''))) {
+        while ((m = re.exec(text))) {
             var body = m[1];
             var path = decodeEntities(firstMatch(body, /<a\b[^>]*\bhref="([^"]+)"/i));
             if (!isPlayPath(path)) continue;
@@ -423,30 +471,62 @@
             var episodeMatch = /\/e(\d+)(?:\/|$)/i.exec(path);
             if (!idMatch) continue;
             var id = idMatch[1];
-            var bits = path.split('/');
-            var slug = bits[bits.length - 1] || '';
-            if (/^e\d+$/i.test(slug)) slug = '';
+            var slug = slugOf(path);
             var programmePath = '/play/' + id + (slug ? '/' + slug : '');
             var icon = firstMatch(body, /<i\b[^>]*\bclass="([^"]+)"/i);
+            var title = cardTitle(body);
             cards.push({
                 id: id,
                 episodeId: episodeMatch ? episodeMatch[1] : '',
                 path: programmePath,
                 episodePath: path,
-                name: cardName(body, path),
+                name: withAccents(nameFromSlug(path), title),
+                episodeTitle: title,
                 date: stripTags(firstMatch(body, /<div\b[^>]*class="[^"]*\bepisode-date\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i)),
                 image: imageUrl(decodeEntities(firstMatch(body, /<img\b[^>]*\bsrc="([^"]+)"/i))),
                 kind: /fa-(?:headphones|volume|music|podcast)/i.test(icon) ? 'audio' : 'video'
             });
         }
+        var podcast = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+        while ((m = podcast.exec(text))) {
+            var attrs = m[1] || '';
+            if (!/\bclass="[^"]*\bvod-audio\b/i.test(attrs)) continue;
+            var podcastPath = decodeEntities(firstMatch(attrs, /\bhref="([^"]+)"/i));
+            if (!isPlayPath(podcastPath)) continue;
+            var podcastId = /^\/play\/(p\d+)/i.exec(podcastPath);
+            var podcastEpisode = /\/e(\d+)(?:\/|$)/i.exec(podcastPath);
+            if (!podcastId || !podcastEpisode) continue;
+            var podcastBody = m[2];
+            cards.push({
+                id: podcastId[1],
+                episodeId: podcastEpisode[1],
+                path: '/play/' + podcastId[1] + '/' + slugOf(podcastPath),
+                episodePath: podcastPath,
+                name: nameFromSlug(podcastPath),
+                episodeTitle: stripTags(firstMatch(podcastBody,
+                    /<p\b[^>]*class="[^"]*\bpodcast-title\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i)),
+                date: stripTags(firstMatch(podcastBody,
+                    /<span\b[^>]*class="[^"]*\bpodcast-date\b[^"]*"[^>]*>([\s\S]*?)<\/span>/i)),
+                image: imageUrl(decodeEntities(firstMatch(podcastBody, /<img\b[^>]*\bsrc="([^"]+)"/i))),
+                kind: 'audio'
+            });
+        }
         return cards;
+    }
+
+    // The same programme can appear once per season under different p-ids.
+    // The slug is stable across seasons, so name + slug is the programme,
+    // where the p-id alone would show it twice.
+    function programmeKey(card) {
+        return plainText(card.name).replace(/[^a-z0-9]/g, '') + '|' + slugOf(card.path);
     }
 
     function parseProgrammes(html) {
         var seen = {};
         return parseCards(html).filter(function (card) {
-            if (seen[card.id]) return false;
-            seen[card.id] = true;
+            var key = programmeKey(card);
+            if (seen[key]) return false;
+            seen[key] = true;
             return true;
         });
     }
@@ -472,28 +552,110 @@
         return out;
     }
 
-    // A programme page: title, description, image and its episode cards.
+    // The season <select> on a programme page repeats the programme at one
+    // p-id per season: <option value="/play/p14285/jornal-2">Temporada 2025</option>.
+    function parseSeasons(html) {
+        var re = /<option\b([^>]*)>([\s\S]*?)<\/option>/gi;
+        var out = [];
+        var seen = {};
+        var m;
+        while ((m = re.exec(html || ''))) {
+            var attrs = m[1] || '';
+            var path = decodeEntities(firstMatch(attrs, /\bvalue="([^"]+)"/i));
+            if (!isPlayPath(path) || seen[path]) continue;
+            var label = stripTags(m[2]);
+            if (!label) continue;
+            seen[path] = true;
+            out.push({ path: path, label: label, selected: /\bselected\b/i.test(attrs) });
+        }
+        return out;
+    }
+
+    function parseLastId(text) {
+        var value = firstMatch(text, /class=["'][^"']*\blast_id\b[^"']*["'][^>]*>\s*(\d+)/i);
+        if (!value) {
+            value = stripTags(firstMatch(text, /<div\b[^>]*\blast_id\b[^>]*>([\s\S]*?)<\/div>/i));
+        }
+        return /^\d+$/.test(value) ? value : '';
+    }
+
+    function parseTotalEpisodes(text) {
+        var value = firstMatch(text,
+            /getElementById\(["']totalEpisodes["']\)\.innerHTML\s*=\s*["']\s*(\d+)\s*["']/i);
+        if (!value) {
+            value = stripTags(firstMatch(text, /<span\b[^>]*\bid="totalEpisodes"[^>]*>([\s\S]*?)<\/span>/i));
+        }
+        return /^\d+$/.test(value) ? Number(value) : null;
+    }
+
+    function episodesFromCards(cards, programmeName) {
+        var seen = {};
+        var out = [];
+        (cards || []).forEach(function (card) {
+            if (!card.episodeId || seen[card.episodeId]) return;
+            seen[card.episodeId] = true;
+            var title = card.episodeTitle || '';
+            // The card title is often the programme name again, not the
+            // episode's own title; the date is the honest label then.
+            if (!title || sameText(title, programmeName)) title = '';
+            out.push({
+                id: card.episodeId,
+                path: card.episodePath,
+                title: title,
+                date: card.date,
+                image: card.image,
+                kind: card.kind
+            });
+        });
+        return out;
+    }
+
+    // One page from /play/bg_l_ep/: the next slice of a programme's episodes,
+    // with the last id to ask for after it.
+    function parseEpisodePage(html) {
+        var text = html || '';
+        return {
+            episodes: episodesFromCards(parseCards(text), ''),
+            lastId: parseLastId(text),
+            total: parseTotalEpisodes(text)
+        };
+    }
+
+    function episodePageUrl(programme, lastId, page) {
+        var id = String((programme && programme.id) || '').replace(/^p/i, '');
+        if (!/^\d+$/.test(id) || !/^\d+$/.test(String(lastId || ''))) return '';
+        var kind = programme && programme.episodes && programme.episodes[0] &&
+            programme.episodes[0].kind === 'audio' ? 'radio' : 'tv';
+        return ORIGIN + '/play/bg_l_ep/?stamp=' + lastId + '&listDate=&listQuery=&listProgram=' +
+            id + '&listcategory=&listchannel=&listtype=recent&page=' + (Number(page) || 2) +
+            '&type=' + kind + '&currentItemSelected=0&listbroadcaster=';
+    }
+
+    // A programme page: title, description, image, seasons and its episode
+    // cards. Radio pages use podcast cards instead of episode cards; both come
+    // through parseCards.
     function parseProgramme(html) {
         var text = html || '';
         var canonical = decodeEntities(firstMatch(text, /<link\b[^>]*\brel="canonical"[^>]*\bhref="([^"]+)"/i));
         var canonicalPath = canonical.replace(/^https:\/\/www\.rtp\.pt/, '');
         var canonicalId = /^\/play\/(p\d+)/i.exec(canonicalPath);
         var programmeId = canonicalId ? canonicalId[1] : '';
+        var name = stripTags(firstMatch(text, /<h1\b[^>]*>([\s\S]*?)<\/h1>/i));
         // A programme page can carry related-programme cards; keep only its
         // own episodes (or, without a canonical, the first card's programme).
         var cards = parseCards(text).filter(function (card) {
             return !!card.episodeId && (!programmeId || card.id === programmeId);
         });
-        var seen = {};
-        var episodes = cards.filter(function (card) {
-            if (seen[card.episodeId]) return false;
-            seen[card.episodeId] = true;
-            return true;
+        var episodes = episodesFromCards(cards, name);
+        var programmePath = isPlayPath(canonicalPath) ? canonicalPath : (episodes.length ? episodes[0].path : '');
+        var seasons = parseSeasons(text);
+        seasons.forEach(function (season) {
+            if (programmePath && season.path === programmePath) season.selected = true;
         });
         return {
             id: programmeId || (episodes.length ? episodes[0].id : ''),
-            path: isPlayPath(canonicalPath) ? canonicalPath : (episodes.length ? episodes[0].path : ''),
-            name: stripTags(firstMatch(text, /<h1\b[^>]*>([\s\S]*?)<\/h1>/i)),
+            path: programmePath,
+            name: name,
             description: stripTags(firstMatch(text,
                 /<div\b[^>]*class="[^"]*\bprogram-info-detail\b[^"]*"[^>]*>[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/i)),
             image: imageUrl(
@@ -501,15 +663,10 @@
                 imgAttrByClass(text, 'program-bg', 'src') ||
                 firstMatch(text, /<img\b[^>]*\bclass="[^"]*\bprogram-img\b[^"]*"[^>]*\bsrc="([^"]+)"/i)
             ),
-            episodes: episodes.map(function (card) {
-                return {
-                    id: card.episodeId,
-                    path: card.episodePath,
-                    date: card.date,
-                    image: card.image,
-                    kind: card.kind
-                };
-            })
+            seasons: seasons,
+            lastId: parseLastId(text),
+            total: parseTotalEpisodes(text),
+            episodes: episodes
         };
     }
 
@@ -708,6 +865,9 @@
         parseProgrammes: parseProgrammes,
         parseCategories: parseCategories,
         parseProgramme: parseProgramme,
+        parseSeasons: parseSeasons,
+        parseEpisodePage: parseEpisodePage,
+        episodePageUrl: episodePageUrl,
         parseEpisode: parseEpisode,
         letterOf: letterOf,
         filterByLetter: filterByLetter
