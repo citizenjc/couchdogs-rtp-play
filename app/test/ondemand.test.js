@@ -91,13 +91,14 @@ test('a radio programme page gives podcast titles and dates', () => {
 
 test('the next episode page gives more episodes and the next last id', () => {
     const html = `
-        <article class="episode-article"><a href="/play/p16194/e968144/jornal-2">
+        <article class="episode-article"><a href="/play/p16194/e968144/jornal-2" title="Aceder a Jornal 2">
             <div class="episode-date">16 nov. 2026</div></a></article>
         <div class='last_id sr-only'>965675</div>
         <script>document.getElementById("totalEpisodes").innerHTML = "327 ";</script>`;
     const page = RTP.parseEpisodePage(html);
 
     assert.deepEqual(page.episodes.map((e) => e.id), ['968144']);
+    assert.equal(page.episodes[0].title, '');
     assert.equal(page.lastId, '965675');
     assert.equal(page.total, 327);
 });

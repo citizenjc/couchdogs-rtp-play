@@ -500,14 +500,15 @@
             var podcastEpisode = /\/e(\d+)(?:\/|$)/i.exec(podcastPath);
             if (!podcastId || !podcastEpisode) continue;
             var podcastBody = m[2];
+            var podcastTitle = stripTags(firstMatch(podcastBody,
+                /<p\b[^>]*class="[^"]*\bpodcast-title\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i));
             cards.push({
                 id: podcastId[1],
                 episodeId: podcastEpisode[1],
                 path: '/play/' + podcastId[1] + '/' + slugOf(podcastPath),
                 episodePath: podcastPath,
-                name: nameFromSlug(podcastPath),
-                episodeTitle: stripTags(firstMatch(podcastBody,
-                    /<p\b[^>]*class="[^"]*\bpodcast-title\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i)),
+                name: withAccents(nameFromSlug(podcastPath), podcastTitle),
+                episodeTitle: podcastTitle,
                 date: stripTags(firstMatch(podcastBody,
                     /<span\b[^>]*class="[^"]*\bpodcast-date\b[^"]*"[^>]*>([\s\S]*?)<\/span>/i)),
                 image: imageUrl(decodeEntities(firstMatch(podcastBody, /<img\b[^>]*\bsrc="([^"]+)"/i))),
@@ -601,7 +602,7 @@
             var title = card.episodeTitle || '';
             // The card title is often the programme name again, not the
             // episode's own title; the date is the honest label then.
-            if (!title || sameText(title, programmeName)) title = '';
+            if (!title || sameText(title, card.name) || sameText(title, programmeName)) title = '';
             out.push({
                 id: card.episodeId,
                 path: card.episodePath,
