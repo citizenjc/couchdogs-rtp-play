@@ -107,6 +107,9 @@ header { position: relative; }
 .pointer #mark { visibility: hidden; }
 #backbtn { left: 4vw; top: 2.4vh; }
 .playerback { left: 2vw; top: 2vh; }
+/* The header's button sits above everything (z-index 12), so it would show
+   through the full-screen player beside the player's own one. */
+body:has(#player.on) #backbtn { display: none; }
 
 /* The page under the header. It scrolls; focus brings an item into view. */
 main {
