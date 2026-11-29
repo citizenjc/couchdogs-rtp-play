@@ -827,12 +827,15 @@
         return episode.kind === 'audio' ? 'Radio episode' : 'Video episode';
     }
 
-    function episodeRow(episode, programmeName) {
+    function episodeRow(episode, programmeName, programmeImage) {
         var kind = episodeKindLabel(episode);
         var title = episode.title || programmeName || ('Episode ' + (episode.date || ''));
         var date = episode.date || '';
+        var image = episode.image || programmeImage || '';
         return '<div class="eprow" data-focus data-odeepisode="' + escapeHtml(episode.path) + '" role="button">' +
             '<div class="ptime">' + escapeHtml(date) + '</div>' +
+            '<div class="thumb">' + (image
+                ? '<img src="' + escapeHtml(image) + '" alt="">' : '') + '</div>' +
             '<div><div class="pname">' + escapeHtml(title) + '</div>' +
             '<div class="pdesc">' + escapeHtml(kind) + '</div></div></div>';
     }
@@ -868,7 +871,7 @@
         programme.page = programme.page || 1;
         programme.seasons = programme.seasons || [];
         var rows = programme.episodes.map(function (episode) {
-            return episodeRow(episode, programme.name);
+            return episodeRow(episode, programme.name, programme.image);
         }).join('');
         var seasons = programme.seasons.length > 1
             ? '<div class="seasons">' + programme.seasons.map(function (season) {

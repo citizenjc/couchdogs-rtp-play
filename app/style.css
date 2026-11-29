@@ -325,8 +325,9 @@ main::-webkit-scrollbar { display: none; }
 .episodes { display: flex; flex-direction: column; gap: 1vh; padding-bottom: 4vh; }
 .eprow {
     display: grid;
-    grid-template-columns: 16vh 1fr;
+    grid-template-columns: 16vh 18vh 1fr;
     gap: 2vh;
+    align-items: center;
     padding: 1.4vh 2vh;
     border-radius: 1.2vh;
     background: var(--tile);
@@ -335,6 +336,14 @@ main::-webkit-scrollbar { display: none; }
 }
 .eprow.focus { outline-color: var(--focus); transform: scale(1.01); }
 .eprow .ptime { color: var(--dim); font: 700 2vh Quicksand, system-ui, sans-serif; }
+.eprow .thumb {
+    width: 100%;
+    height: 9.5vh;
+    border-radius: .8vh;
+    background: #0d162b;
+    overflow: hidden;
+}
+.eprow .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .eprow .pname { font: 700 2.2vh Quicksand, system-ui, sans-serif; }
 .eprow .pdesc { margin-top: .3vh; color: var(--dim); font-size: 1.8vh; }
 

@@ -342,6 +342,20 @@ test('an out-of-range HTML entity stays as text and never throws', () => {
     assert.equal(cards[1].name, 'Good');
 });
 
+test('card images can come from data-src, srcset or background-image', () => {
+    function card(markup) {
+        return RTP.parseCards(
+            '<article class="episode-article"><a href="/play/p1/e1/show">' + markup +
+            '<p class="episode-title">Show</p></a></article>')[0];
+    }
+    assert.equal(card('<img data-src="https://cdn-images.rtp.pt/a.jpg">').image,
+        'https://cdn-images.rtp.pt/a.jpg');
+    assert.equal(card('<img srcset="https://cdn-images.rtp.pt/s.jpg 1x, https://cdn-images.rtp.pt/l.jpg 2x">').image,
+        'https://cdn-images.rtp.pt/l.jpg');
+    assert.equal(card('<div style="background-image: url(&quot;https://cdn-images.rtp.pt/bg.jpg&quot;)"></div>').image,
+        'https://cdn-images.rtp.pt/bg.jpg');
+});
+
 test('programme and card images outside https rtp.pt are dropped', () => {
     const html = `
         <link rel="canonical" href="https://www.rtp.pt/play/p10/show">

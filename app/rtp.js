@@ -168,6 +168,31 @@
         return '';
     }
 
+    // Card images are sometimes deferred or supplied by srcset rather than a
+    // plain src. Read the first of src, data-src, data-original, data-lazy-src,
+    // then the last srcset URL, then a background-image in the card.
+    function imageSrc(html) {
+        var text = String(html || '');
+        var tag = /<img\b[^>]*>/i.exec(text);
+        if (tag) {
+            var attrs = tag[0];
+            var names = ['src', 'data-src', 'data-original', 'data-lazy-src'];
+            for (var i = 0; i < names.length; i++) {
+                var value = firstMatch(attrs, new RegExp('\\b' + names[i] + '="([^"]+)"', 'i'));
+                if (value) return value;
+            }
+            var srcset = firstMatch(attrs, /\bsrcset="([^"]+)"/i);
+            if (srcset) {
+                var parts = srcset.split(',');
+                var last = parts[parts.length - 1].trim().split(/\s+/)[0];
+                if (last) return last;
+            }
+        }
+        var bg = /background-image\s*:\s*url\(([^)]+)\)/i.exec(text);
+        if (!bg) return '';
+        return decodeEntities(bg[1]).trim().replace(/^['"]|['"]$/g, '');
+    }
+
     // /play/direto/<key> keeps its key. The Zig Zag pages live at
     // /play/zigzag/direto/<tv|radio>, so they become zigzag-tv / zigzag-radio.
     function keyForPath(href) {
@@ -539,7 +564,7 @@
                 name: cardName(path, title),
                 episodeTitle: title,
                 date: stripTags(firstMatch(body, /<div\b[^>]*class="[^"]*\bepisode-date\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i)),
-                image: imageUrl(decodeEntities(firstMatch(body, /<img\b[^>]*\bsrc="([^"]+)"/i))),
+                image: imageUrl(imageSrc(body)),
                 kind: /fa-(?:headphones|volume|music|podcast)/i.test(icon) ? 'audio' : 'video'
             });
         }
@@ -564,7 +589,7 @@
                 episodeTitle: podcastTitle,
                 date: stripTags(firstMatch(podcastBody,
                     /<span\b[^>]*class="[^"]*\bpodcast-date\b[^"]*"[^>]*>([\s\S]*?)<\/span>/i)),
-                image: imageUrl(decodeEntities(firstMatch(podcastBody, /<img\b[^>]*\bsrc="([^"]+)"/i))),
+                image: imageUrl(imageSrc(podcastBody)),
                 kind: 'audio'
             });
         }
