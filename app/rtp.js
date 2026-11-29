@@ -544,6 +544,41 @@
         return {};
     }
 
+    // The object literal that starts at openIndex, cut at its matching close
+    // brace. A fixed-size window used to run into later page script, where a
+    // second player's drm or mediaType could win. Strings and comments are
+    // skipped so a brace inside either does not end the block early.
+    function objectBlock(text, openIndex) {
+        var depth = 0;
+        var quote = '';
+        for (var i = openIndex; i < text.length; i++) {
+            var ch = text.charAt(i);
+            if (quote) {
+                if (ch === '\\') { i++; continue; }
+                if (ch === quote) quote = '';
+                continue;
+            }
+            if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+            if (ch === '/' && text.charAt(i + 1) === '/') {
+                i = text.indexOf('\n', i);
+                if (i < 0) return text.slice(openIndex);
+                continue;
+            }
+            if (ch === '/' && text.charAt(i + 1) === '*') {
+                i = text.indexOf('*/', i + 2);
+                if (i < 0) return text.slice(openIndex);
+                i++;
+                continue;
+            }
+            if (ch === '{') depth++;
+            else if (ch === '}') {
+                depth--;
+                if (depth === 0) return text.slice(openIndex, i + 1);
+            }
+        }
+        return text.slice(openIndex);
+    }
+
     // The last real player config on an episode page. Pages carry decoys in
     // comments (an old 2021 URL), so take the last new RTPPlayer({...}) and the
     // `file` it refers to, never the first hls string on the page.
@@ -553,7 +588,11 @@
         var re = /new\s+RTPPlayer\s*\(\s*\{/g;
         var m;
         while ((m = re.exec(text))) starts.push(m.index);
-        var block = starts.length ? text.slice(starts[starts.length - 1], starts[starts.length - 1] + 12000) : '';
+        var block = '';
+        if (starts.length) {
+            var open = text.indexOf('{', starts[starts.length - 1]);
+            block = open >= 0 ? objectBlock(text, open) : '';
+        }
 
         var drmMatch = null;
         var drmRe = /\bdrm\s*:\s*(true|false)/g;
@@ -566,17 +605,20 @@
         while ((m = typeRe.exec(block))) typeMatch = m;
 
         var fileMatch = null;
-        var fileRe = /\bfile\s*:\s*(\{[^}]*\}|"[^"]*"|\bf\b)/g;
+        var fileRe = /\bfile\s*:\s*(\{[^}]*\}|"[^"]*"|[A-Za-z_$][\w$]*)/g;
         while ((m = fileRe.exec(block))) fileMatch = m;
         var value = '';
         if (fileMatch) {
             value = fileMatch[1];
-            if (value.trim() === 'f') {
+            // file: someName points at an object declared above the player.
+            if (!/^[{"]/.test(value.trim())) {
                 var prefix = starts.length ? text.slice(0, starts[starts.length - 1]) : '';
-                var varRe = /\bvar\s+f\s*=\s*([\s\S]*?);/g;
+                var varRe = /\b(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=\s*([\s\S]*?);/g;
                 var found = null;
-                while ((m = varRe.exec(prefix))) found = m;
-                value = found ? found[1] : '';
+                while ((m = varRe.exec(prefix))) {
+                    if (m[1] === value.trim()) found = m[2];
+                }
+                value = found || '';
             }
         }
         var fields = decodeFileValue(value);

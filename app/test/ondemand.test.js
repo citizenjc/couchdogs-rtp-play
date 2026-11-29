@@ -134,6 +134,32 @@ test('a chunk array split over lines still decodes, with fps and hls together', 
     assert.equal(episode.drm, true);
 });
 
+test('drm true with only a DASH URL stays protected and gives no clear HLS', () => {
+    const html = `<script>
+        var f = {dash : "https://streaming-vod.rtp.pt/drm-dash/test/master.mpd"};
+        new RTPPlayer({ file: f, drm: true, mediaType: "video" });
+    </script>`;
+    const episode = RTP.parseEpisode(html);
+
+    assert.equal(episode.drm, true);
+    assert.equal(episode.hls, '');
+    assert.match(episode.dash, /drm-dash/);
+    assert.equal(episode.fps, '');
+});
+
+test('the last player block wins when a page carries a preview after the real one', () => {
+    const html = `<script>
+        var real = {hls : "https://streaming-vod.rtp.pt/hls/real/master.m3u8"};
+        new RTPPlayer({ file: real, drm: false, mediaType: "video" });
+
+        var preview = {hls : "https://streaming-vod.rtp.pt/hls/preview/master.m3u8"};
+        new RTPPlayer({ file: preview, drm: false, mediaType: "video" });
+    </script>`;
+    const episode = RTP.parseEpisode(html);
+
+    assert.match(episode.hls, /\/hls\/preview\//);
+});
+
 test('a protected URL is treated as DRM even if the page says false', () => {
     const html = `<script>
         var f = {hls : "https://streaming-vod.rtp.pt/drm-fps/x/master.m3u8"};
