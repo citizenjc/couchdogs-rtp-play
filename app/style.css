@@ -87,6 +87,27 @@ h1 {
     font-variant-numeric: tabular-nums;
 }
 
+/* Pointer-only back control. A phone shows it after a tap; the next pad or
+   keyboard press hides it again. */
+header { position: relative; }
+.backbtn {
+    display: none;
+    position: absolute;
+    align-items: center;
+    justify-content: center;
+    width: 7.2vh;
+    height: 7.2vh;
+    border-radius: 50%;
+    background: var(--tile);
+    color: var(--text);
+    font: 700 5vh/1 Quicksand, system-ui, sans-serif;
+    z-index: 12;
+}
+.pointer .backbtn { display: flex; }
+.pointer #mark { visibility: hidden; }
+#backbtn { left: 4vw; top: 2.4vh; }
+.playerback { left: 2vw; top: 2vh; }
+
 /* The page under the header. It scrolls; focus brings an item into view. */
 main {
     flex: 1;

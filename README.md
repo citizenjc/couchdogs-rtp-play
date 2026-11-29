@@ -51,6 +51,11 @@ Every move scrolls the focused item fully into view with about one row of
 context around it. LB/RB, or PageUp/PageDown, move about one screen in the
 current list or grid; the hint bar shows the key while a TV-style list is open.
 
+With a mouse or touch, every tab, chip, card and row is tappable. A round
+back button appears after pointer input and hides on the next pad or keyboard
+press. Tapping the player toggles its overlay; on demand the overlay has
+Back, -10 s, play/pause and +30 s controls, also reachable with the pad.
+
 B leaves the player, then the list, then the tab. On Live its first press
 shows a short confirmation and a second press within three seconds closes the
 app, which is how the Couchdogs runner returns Home.
