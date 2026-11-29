@@ -12,7 +12,12 @@
         var map = {
             'https://www.rtp.pt/play/direto': 'test/fixtures/direto.html',
             'https://www.rtp.pt/play/direto/rtp1': 'test/fixtures/channel-rtp1.html',
-            'https://www.rtp.pt/play/direto/rtpmemoria': 'test/fixtures/channel-rtpmemoria.html'
+            'https://www.rtp.pt/play/direto/rtpmemoria': 'test/fixtures/channel-rtpmemoria.html',
+            'https://www.rtp.pt/play/programas': 'test/fixtures/programas.html',
+            'https://www.rtp.pt/play/p16194/e970893/jornal-2': 'test/fixtures/episode-clear.html',
+            'https://www.rtp.pt/play/p16194/e970760/jornal-2': 'test/fixtures/episode-drm.html',
+            'https://www.rtp.pt/play/p16194/e970480/jornal-2': 'test/fixtures/episode-drm-inline.html',
+            'https://www.rtp.pt/play/p16194/e970219/jornal-2': 'test/fixtures/episode-audio.html'
         };
         return {
             get: function (url) {
@@ -20,6 +25,12 @@
                     return Promise.resolve('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nchunklist.m3u8\n');
                 }
                 var file = map[url];
+                if (!file && /^https:\/\/www\.rtp\.pt\/play\/programas\/[a-z0-9-]+\/canal$/.test(url)) {
+                    file = 'test/fixtures/programas.html';
+                }
+                if (!file && /^https:\/\/www\.rtp\.pt\/play\/p\d+\/[a-z0-9-]+\/?$/.test(url)) {
+                    file = 'test/fixtures/programme.html';
+                }
                 if (!file && url.indexOf('/EPG/json/') >= 0) {
                     var id = Number((/\/tv\/(\d+)\//.exec(url) || [])[1]);
                     if (id === 1) file = 'test/fixtures/epg-rtp1.json';
@@ -60,9 +71,26 @@
         guideCache: new Map(),
         guidePending: new Map(),
         hls: null,
+        directMedia: false,
         overlay: false,
         focused: null,
-        todayKey: RTP.datePath(new Date())
+        todayKey: RTP.datePath(new Date()),
+        playerKind: 'live',
+        playerEpisode: null,
+        od: {
+            loaded: false,
+            loading: false,
+            categories: [],
+            cache: {},
+            category: 'recent',
+            programmes: [],
+            letter: 'All',
+            programme: null,
+            programmeKey: '',
+            episodeKey: '',
+            focusCat: '',
+            token: 0
+        }
     };
 
     var els = {
@@ -190,6 +218,14 @@
         if (!node) return;
         if (node.dataset.nav) { showScreen(node.dataset.nav); return; }
         if (node.dataset.action === 'retry') { boot(); return; }
+        if (node.dataset.action === 'odretry') { loadOndemand(); return; }
+        if (node.dataset.action === 'odretryprogramme') { openProgramme(state.od.programmeKey); return; }
+        if (node.dataset.action === 'odback') { renderOndemand(); return; }
+        if (node.dataset.action === 'odbacklive') { renderLive(); return; }
+        if (node.dataset.odcat !== undefined) { selectOdCategory(node.dataset.odcat); return; }
+        if (node.dataset.odletter !== undefined) { selectOdLetter(node.dataset.odletter); return; }
+        if (node.dataset.odprogramme) { openProgramme(node.dataset.odprogramme); return; }
+        if (node.dataset.odeepisode) { playEpisode(node.dataset.odeepisode); return; }
         if (node.dataset.day !== undefined) { setGuideDay(Number(node.dataset.day)); return; }
         if (node.dataset.guideKey) { playChannelByKey(node.dataset.guideKey); return; }
         if (node.dataset.key) { playChannelByKey(node.dataset.key); return; }
@@ -214,7 +250,19 @@
     }
 
     function playerHints() {
+        if (state.playerKind === 'ondemand') {
+            setHints([['A / Enter', 'Info'], ['B / Esc', 'Back']]);
+            return;
+        }
         setHints([['A / Enter', 'Info'], ['B / Esc', 'Back'], ['LB / RB', 'Channel'], ['1–9', 'Jump']]);
+    }
+
+    function ondemandHints() {
+        setHints([['A / Enter', 'Open'], ['←↑↓→', 'Move'], ['B / Esc', 'Live']]);
+    }
+
+    function programmeHints() {
+        setHints([['A / Enter', 'Play'], ['←↑↓→', 'Move'], ['B / Esc', 'Programmes']]);
     }
 
     function messageHints() {
@@ -222,8 +270,9 @@
     }
 
     function setNav(name) {
+        var section = name === 'programme' ? 'ondemand' : name;
         Array.prototype.forEach.call(els.nav.querySelectorAll('.navchip'), function (chip) {
-            chip.classList.toggle('sel', chip.dataset.nav === name);
+            chip.classList.toggle('sel', chip.dataset.nav === section);
         });
     }
 
@@ -469,11 +518,265 @@
         });
     }
 
+    // ----- on demand ---------------------------------------------------------
+
+    function odAbout() {
+        return '<p class="about">On demand from RTP Play. A protected (DRM) episode ' +
+            'says so when you try to play it; the app plays the clear ones.</p>';
+    }
+
+    function odCategoryChip(category) {
+        return '<div class="odcat' + (category.id === state.od.category ? ' sel' : '') +
+            '" data-focus data-odcat="' + escapeHtml(category.id) + '" role="button">' +
+            escapeHtml(category.label) + '</div>';
+    }
+
+    function odLetterChip(letter) {
+        return '<div class="letter' + (letter === state.od.letter ? ' sel' : '') +
+            '" data-focus data-odletter="' + escapeHtml(letter) + '" role="button">' +
+            escapeHtml(letter) + '</div>';
+    }
+
+    function odProgrammeTile(programme) {
+        return '<div class="ptile" data-focus data-odprogramme="' + escapeHtml(programme.path) + '" role="button">' +
+            '<div class="poster">' + (programme.image
+                ? '<img src="' + escapeHtml(programme.image) + '" alt="">' : '') + '</div>' +
+            '<div class="cname">' + escapeHtml(programme.name) + '</div>' +
+            '<div class="next">' + escapeHtml(programme.date || (programme.kind === 'audio' ? 'Radio' : 'On demand')) + '</div>' +
+            '</div>';
+    }
+
+    function renderOndemandProblem(text) {
+        state.screen = 'ondemand';
+        stopPlayback();
+        els.player.classList.remove('on');
+        els.player.setAttribute('aria-hidden', 'true');
+        setNav('ondemand');
+        ondemandHints();
+        els.view.innerHTML =
+            '<h2 class="group">On demand</h2>' +
+            '<p class="note">' + escapeHtml(text) + '</p>' +
+            '<div class="grid">' +
+            actionTile('odretry', 'Try again', 'Fetch the programme list once more') +
+            '</div>' + odAbout();
+        setFocus(els.view.querySelector('[data-action="odretry"]'), false);
+    }
+
+    function renderOdLoading() {
+        state.screen = 'ondemand';
+        setNav('ondemand');
+        ondemandHints();
+        els.view.innerHTML =
+            '<p class="note">Loading programmes…</p>' +
+            '<div class="grid">' +
+            actionTile('odbacklive', 'Back to Live', 'Leave on demand while it loads') +
+            '</div>' + odAbout();
+        setFocus(els.view.querySelector('[data-action="odbacklive"]'), false);
+    }
+
+    function loadOndemand() {
+        if (state.od.loading) return;
+        var token = ++state.od.token;
+        state.od.loading = true;
+        renderOdLoading();
+        bridge.get(RTP.recentUrl()).then(function (html) {
+            if (token !== state.od.token) return;
+            state.od.categories = RTP.parseCategories(html);
+            var programmes = RTP.parseProgrammes(html);
+            state.od.loading = false;
+            if (!programmes.length) {
+                state.od.loaded = false;
+                if (state.screen === 'ondemand') {
+                    renderOndemandProblem('RTP Play\'s programmes page changed, so its list could not be read. ' +
+                        'The app needs an update; try again in case it loaded only partly.');
+                }
+                return;
+            }
+            state.od.cache = { recent: programmes };
+            state.od.category = 'recent';
+            state.od.programmes = programmes;
+            state.od.letter = 'All';
+            state.od.loaded = true;
+            if (state.screen === 'ondemand') renderOndemand();
+        }).catch(function () {
+            if (token !== state.od.token) return;
+            state.od.loading = false;
+            state.od.loaded = false;
+            if (state.screen === 'ondemand') {
+                renderOndemandProblem('The programme list did not answer. Check the network, then try again.');
+            }
+        });
+    }
+
+    function renderOndemand() {
+        state.screen = 'ondemand';
+        stopPlayback();
+        els.player.classList.remove('on');
+        els.player.setAttribute('aria-hidden', 'true');
+        setNav('ondemand');
+        ondemandHints();
+
+        if (!state.od.loaded) {
+            if (state.od.loading) { renderOdLoading(); return; }
+            loadOndemand();
+            return;
+        }
+
+        var categories = [{ id: 'recent', label: 'Recent' }].concat(state.od.categories);
+        var visible = RTP.filterByLetter(state.od.programmes, state.od.letter);
+        var empty = state.od.letter === 'All'
+            ? 'No programmes in this category right now.'
+            : 'No programmes starting with ' + escapeHtml(state.od.letter) + ' in this list.';
+        var grid = visible.length
+            ? '<div class="grid odgrid">' + visible.map(odProgrammeTile).join('') + '</div>'
+            : '<p class="note">' + empty + '</p>';
+        els.view.innerHTML =
+            '<div class="od">' +
+            '<div class="odrail">' + categories.map(odCategoryChip).join('') + '</div>' +
+            '<div class="odbrowse">' +
+            '<div class="letters">' +
+            ['All'].concat('ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('')).map(odLetterChip).join('') +
+            '</div>' + grid + '</div></div>' + odAbout();
+
+        var keep = state.od.programmeKey &&
+            findByData('[data-odprogramme]', 'odprogramme', state.od.programmeKey);
+        var catChip = state.od.focusCat &&
+            findByData('[data-odcat]', 'odcat', state.od.focusCat);
+        var firstTile = els.view.querySelector('[data-odprogramme]');
+        setFocus(keep || catChip || firstTile || firstFocus(), false);
+        state.od.programmeKey = '';
+        state.od.focusCat = '';
+    }
+
+    function selectOdCategory(id) {
+        state.od.letter = 'All';
+        state.od.programmeKey = '';
+        state.od.focusCat = id;
+        if (state.od.cache[id]) {
+            state.od.category = id;
+            state.od.programmes = state.od.cache[id];
+            renderOndemand();
+            return;
+        }
+        var token = ++state.od.token;
+        setNav('ondemand');
+        ondemandHints();
+        els.view.innerHTML = '<p class="note">Loading programmes…</p>' +
+            '<div class="grid">' + actionTile('odback', 'Back', 'Leave while it loads') + '</div>' + odAbout();
+        setFocus(els.view.querySelector('[data-action="odback"]'), false);
+        var url = id === 'recent' ? RTP.recentUrl() : RTP.categoryUrl(id);
+        bridge.get(url).then(function (html) {
+            if (token !== state.od.token) return;
+            var programmes = RTP.parseProgrammes(html);
+            state.od.cache[id] = programmes;
+            state.od.category = id;
+            state.od.focusCat = id;
+            state.od.programmes = programmes;
+            if (state.screen === 'ondemand') renderOndemand();
+        }).catch(function () {
+            if (token !== state.od.token) return;
+            if (state.screen === 'ondemand') {
+                renderOndemandProblem('That category did not answer. Check the network, then try again.');
+            }
+        });
+    }
+
+    function selectOdLetter(letter) {
+        state.od.letter = letter;
+        state.od.focusCat = '';
+        renderOndemand();
+        var chip = findByData('[data-odletter]', 'odletter', letter);
+        if (chip) setFocus(chip, false);
+    }
+
+    function renderProgrammeProblem(text) {
+        state.screen = 'programme';
+        stopPlayback();
+        els.player.classList.remove('on');
+        els.player.setAttribute('aria-hidden', 'true');
+        setNav('ondemand');
+        programmeHints();
+        els.view.innerHTML =
+            '<p class="note">' + escapeHtml(text) + '</p>' +
+            '<div class="grid">' +
+            actionTile('odretryprogramme', 'Try again', 'Fetch this programme once more') +
+            actionTile('odback', 'Back to programmes', 'Choose another programme') +
+            '</div>' + odAbout();
+        setFocus(els.view.querySelector('[data-action="odretryprogramme"]'), false);
+    }
+
+    function openProgramme(path) {
+        if (!RTP.isPlayPath(path)) { renderProgrammeProblem('That programme link is not usable.'); return; }
+        var token = ++state.od.token;
+        state.od.programmeKey = path;
+        state.od.programme = null;
+        state.screen = 'programme';
+        stopPlayback();
+        els.player.classList.remove('on');
+        els.player.setAttribute('aria-hidden', 'true');
+        setNav('ondemand');
+        programmeHints();
+        els.view.innerHTML = '<p class="note">Loading programme…</p>' +
+            '<div class="grid">' + actionTile('odback', 'Back to programmes', 'Leave while it loads') + '</div>' + odAbout();
+        setFocus(els.view.querySelector('[data-action="odback"]'), false);
+        bridge.get(RTP.playUrl(path)).then(function (html) {
+            if (token !== state.od.token || state.screen !== 'programme') return;
+            var programme = RTP.parseProgramme(html);
+            if (!programme.name || !programme.episodes.length) {
+                renderProgrammeProblem('RTP Play\'s programme page changed, so it could not be read.');
+                return;
+            }
+            state.od.programme = programme;
+            renderProgramme();
+        }).catch(function () {
+            if (token !== state.od.token || state.screen !== 'programme') return;
+            renderProgrammeProblem('This programme did not answer. Check the network, then try again.');
+        });
+    }
+
+    function renderProgramme() {
+        var programme = state.od.programme;
+        if (!programme) { renderProgrammeProblem('No programme is loaded.'); return; }
+        state.screen = 'programme';
+        stopPlayback();
+        els.player.classList.remove('on');
+        els.player.setAttribute('aria-hidden', 'true');
+        setNav('ondemand');
+        programmeHints();
+
+        var rows = programme.episodes.map(function (episode, index) {
+            var label = episode.date || ('Episode ' + (index + 1));
+            return '<div class="eprow" data-focus data-odeepisode="' + escapeHtml(episode.path) + '" role="button">' +
+                '<div class="ptime">' + escapeHtml(label) + '</div>' +
+                '<div><div class="pname">Episode ' + (index + 1) + '</div>' +
+                '<div class="pdesc">' + escapeHtml(episode.kind === 'audio' ? 'Radio episode' : 'Video episode') +
+                '</div></div></div>';
+        }).join('');
+
+        els.view.innerHTML =
+            '<div class="proghead">' + (programme.image
+                ? '<img src="' + escapeHtml(programme.image) + '" alt="">' : '') +
+            '<div class="proginfo"><h2 class="progname">' + escapeHtml(programme.name) + '</h2>' +
+            (programme.description ? '<p class="pdesc">' + escapeHtml(programme.description) + '</p>' : '') +
+            '<p class="note">' + programme.episodes.length + ' episode' +
+            (programme.episodes.length === 1 ? '' : 's') + ' available</p></div></div>' +
+            (rows ? '<div class="episodes">' + rows + '</div>'
+                : '<p class="note">No episodes are available right now.</p><div class="grid">' +
+                  actionTile('odback', 'Back to programmes', 'Choose another programme') + '</div>') +
+            odAbout();
+
+        var keep = state.od.episodeKey &&
+            findByData('[data-odeepisode]', 'odeepisode', state.od.episodeKey);
+        setFocus(keep || els.view.querySelector('[data-odeepisode]') ||
+            els.view.querySelector('[data-action="odback"]') || firstFocus(), false);
+    }
+
     // ----- player ------------------------------------------------------------
 
     function showScreen(name) {
         if (state.screen === 'player') { state.returnScreen = name; }
         if (name === 'guide') renderGuide();
+        else if (name === 'ondemand') renderOndemand();
         else renderLive();
     }
 
@@ -489,6 +792,8 @@
 
         if (state.screen !== 'player') state.returnScreen = state.screen;
         state.screen = 'player';
+        state.playerKind = 'live';
+        state.playerEpisode = null;
         state.channelIndex = index;
         state.playerChannel = channel;
         var token = ++state.playerToken;
@@ -540,11 +845,20 @@
         // Last line of defence: the player never loads a host RTP's page did
         // not own, even if a future parser path missed the check.
         if (!RTP.isStreamUrl(url)) {
-            showMessage('The stream host changed');
+            showMessage('The stream host changed', { retry: false, backText: 'Back to programme' });
             messageHints();
             return;
         }
         var video = els.video;
+        // Radio episodes are plain MP3 and a stray MP4 is a file too: give any
+        // non-playlist URL to the video element, which plays both.
+        if (url.indexOf('.m3u8') < 0) {
+            state.directMedia = true;
+            video.src = url;
+            video.play().catch(function () {});
+            return;
+        }
+        state.directMedia = false;
         if (window.Hls && window.Hls.isSupported()) {
             var hls = new window.Hls({
                 enableWorker: true,
@@ -558,7 +872,8 @@
             });
             hls.on(window.Hls.Events.ERROR, function (_event, data) {
                 if (token !== state.playerToken || !data || !data.fatal) return;
-                unavailable();
+                if (state.playerKind === 'ondemand') episodeUnavailable();
+                else unavailable();
             });
             hls.attachMedia(video);
             hls.loadSource(url);
@@ -569,10 +884,12 @@
             video.play().catch(function () {});
             return;
         }
-        unavailable();
+        if (state.playerKind === 'ondemand') episodeUnavailable();
+        else unavailable();
     }
 
     function stopPlayback() {
+        state.directMedia = false;
         if (state.hls) {
             state.hls.destroy();
             state.hls = null;
@@ -586,19 +903,99 @@
 
     function unavailable() {
         stopPlayback();
-        showMessage('This channel is not available right now');
+        showMessage('This channel is not available right now', {
+            detail: 'RTP\'s feed did not answer. Try again, or pick another channel with B.'
+        });
         messageHints();
     }
 
-    function showMessage(text) {
+    function episodeUnavailable() {
+        stopPlayback();
+        showMessage('This episode is not available right now', {
+            backText: 'Back to programme',
+            detail: 'RTP\'s feed did not answer. Try again, or pick another episode with B.'
+        });
+        messageHints();
+    }
+
+    function protectedPlayback() {
+        stopPlayback();
+        showMessage('This one needs protected playback, not supported yet', {
+            retry: false,
+            backText: 'Back to programme',
+            detail: 'RTP uses Widevine or FairPlay for this episode. This app plays the clear episodes for now.'
+        });
+        messageHints();
+    }
+
+    function showMessage(text, options) {
+        options = options || {};
         els.pmessage.classList.add('show');
         els.pmessage.querySelector('h2').textContent = text;
-        setFocus(els.pmessage.querySelector('[data-paction="retry"]'), false);
+        var detail = els.pmessage.querySelector('p');
+        if (detail) detail.textContent = options.detail || '';
+        var retry = els.pmessage.querySelector('[data-paction="retry"]');
+        var back = els.pmessage.querySelector('[data-paction="back"]');
+        if (retry) retry.style.display = options.retry === false ? 'none' : '';
+        if (back) back.textContent = options.backText || 'Back';
+        setFocus(options.retry === false ? back : retry, false);
         setOverlay(false);
     }
 
     function hideMessage() {
         els.pmessage.classList.remove('show');
+        clearFocus();
+    }
+
+    function playEpisode(path) {
+        if (!RTP.isPlayPath(path)) return;
+        if (state.screen !== 'player') state.returnScreen = state.screen;
+        state.screen = 'player';
+        state.playerKind = 'ondemand';
+        state.od.episodeKey = path;
+        var programme = state.od.programme;
+        state.playerEpisode = {
+            path: path,
+            title: (programme && programme.name) || 'Episode',
+            programme: (programme && programme.name) || '',
+            mediaType: ''
+        };
+        var token = ++state.playerToken;
+
+        els.player.classList.add('on');
+        els.player.setAttribute('aria-hidden', 'false');
+        setNav(null);
+        playerHints();
+        stopPlayback();
+        clearFocus();
+        showMessage('Loading episode…', { retry: false, backText: 'Back' });
+
+        bridge.get(RTP.playUrl(path)).then(function (html) {
+            if (token !== state.playerToken || state.screen !== 'player' || state.playerKind !== 'ondemand') return;
+            var episode = RTP.parseEpisode(html);
+            state.playerEpisode = {
+                path: path,
+                title: episode.episodeTitle || episode.name || (programme && programme.name) || 'Episode',
+                programme: (programme && programme.name) || episode.programmeTitle || '',
+                date: episode.episodeDate || '',
+                mediaType: episode.mediaType
+            };
+            if (episode.drm) { protectedPlayback(); return; }
+            if (!episode.hls) { episodeUnavailable(); return; }
+            if (!RTP.isStreamUrl(episode.hls)) {
+                showMessage('The stream host changed', { retry: false, backText: 'Back to programme' });
+                messageHints();
+                return;
+            }
+            hideMessage();
+            setOverlay(true);
+            renderPlayerOverlay();
+            playUrl(episode.hls, token);
+        }).catch(function () {
+            if (token === state.playerToken && state.screen === 'player' && state.playerKind === 'ondemand') {
+                episodeUnavailable();
+            }
+        });
     }
 
     function setOverlay(show) {
@@ -608,6 +1005,17 @@
     }
 
     function renderPlayerOverlay() {
+        if (state.playerKind === 'ondemand') {
+            var episode = state.playerEpisode;
+            if (!episode) return;
+            els.pnow.textContent = episode.title;
+            var bits = [];
+            if (episode.programme && episode.programme !== episode.title) bits.push(episode.programme);
+            if (episode.date) bits.push(episode.date);
+            bits.push('On demand');
+            els.pnext.textContent = bits.join(' · ');
+            return;
+        }
         var channel = state.playerChannel;
         if (!channel) return;
         var cached = state.liveEpg.get(channel.key);
@@ -632,18 +1040,33 @@
     }
 
     function playerAction(action) {
-        if (action === 'retry') { openChannel(state.channelIndex); return; }
+        if (action === 'retry') {
+            if (state.playerKind === 'ondemand' && state.playerEpisode) {
+                playEpisode(state.playerEpisode.path);
+            } else {
+                openChannel(state.channelIndex);
+            }
+            return;
+        }
         if (action === 'back') { leavePlayer(); return; }
     }
 
     function leavePlayer() {
+        var wasOnDemand = state.playerKind === 'ondemand';
+        state.playerToken++;
         stopPlayback();
         hideMessage();
         setOverlay(false);
         els.player.classList.remove('on');
         els.player.setAttribute('aria-hidden', 'true');
         state.screen = state.returnScreen || 'live';
+        state.playerKind = 'live';
+        state.playerEpisode = null;
         clearFocus();
+        if (wasOnDemand && state.od.programme) {
+            renderProgramme();
+            return;
+        }
         if (state.screen === 'guide') renderGuide();
         else renderLive();
     }
@@ -677,13 +1100,15 @@
 
     function back() {
         if (state.screen === 'player') { leavePlayer(); return; }
+        if (state.screen === 'programme') { renderOndemand(); return; }
+        if (state.screen === 'ondemand') { renderLive(); return; }
         if (state.screen === 'guide') { renderLive(); return; }
         // On Live, B does nothing; the home list is where Back would go.
     }
 
     document.addEventListener('keydown', function (event) {
         var key = event.key;
-        if (state.screen === 'player' && /^[1-9]$/.test(key)) {
+        if (state.screen === 'player' && state.playerKind === 'live' && /^[1-9]$/.test(key)) {
             jumpToNumber(key);
             event.preventDefault();
             return;
@@ -694,8 +1119,8 @@
         else if (key === 'ArrowDown') { moveFocus('down'); event.preventDefault(); }
         else if (key === 'Enter' || key === ' ') { ok(); event.preventDefault(); }
         else if (key === 'Escape' || key === 'Backspace') { back(); event.preventDefault(); }
-        else if (key === 'PageUp') { if (state.screen === 'player') channelStep(-1); event.preventDefault(); }
-        else if (key === 'PageDown') { if (state.screen === 'player') channelStep(1); event.preventDefault(); }
+        else if (key === 'PageUp') { if (state.screen === 'player' && state.playerKind === 'live') channelStep(-1); event.preventDefault(); }
+        else if (key === 'PageDown') { if (state.screen === 'player' && state.playerKind === 'live') channelStep(1); event.preventDefault(); }
         else if (key === 'g' || key === 'G') { if (state.screen !== 'player') showScreen('guide'); event.preventDefault(); }
         else if (key === 'l' || key === 'L') { if (state.screen !== 'player') showScreen('live'); event.preventDefault(); }
         else if (key === 'i' || key === 'I') { if (state.screen === 'player') setOverlay(!state.overlay); event.preventDefault(); }
@@ -717,8 +1142,8 @@
     function buttonDown(index) {
         if (index === 0) ok();
         else if (index === 1) back();
-        else if (index === 4) { if (state.screen === 'player') channelStep(-1); }
-        else if (index === 5) { if (state.screen === 'player') channelStep(1); }
+        else if (index === 4) { if (state.screen === 'player' && state.playerKind === 'live') channelStep(-1); }
+        else if (index === 5) { if (state.screen === 'player' && state.playerKind === 'live') channelStep(1); }
         else if (index === 12) moveFocus('up');
         else if (index === 13) moveFocus('down');
         else if (index === 14) moveFocus('left');
@@ -779,6 +1204,15 @@
             renderOffline();
         });
     }
+
+    // A plain MP3/MP4 cannot report a problem through hls.js, so the element
+    // itself says when it gave up. hls.js errors are handled above.
+    els.video.addEventListener('error', function () {
+        if (state.screen !== 'player' || !state.directMedia) return;
+        state.directMedia = false;
+        if (state.playerKind === 'ondemand') episodeUnavailable();
+        else unavailable();
+    });
 
     tick();
     setInterval(tick, 15000);

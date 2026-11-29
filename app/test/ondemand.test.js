@@ -1,0 +1,173 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const RTP = require('../rtp.js');
+
+function fixture(name) {
+    return fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
+}
+
+test('the programmes page gives decoded categories, skipping the all-programs tab', () => {
+    const categories = RTP.parseCategories(fixture('programas.html'));
+    const ids = categories.map((c) => c.id);
+
+    assert.ok(ids.includes('informacao'));
+    assert.ok(ids.includes('ficcao'));
+    assert.ok(ids.includes('infantis-e-juvenis'));
+    assert.ok(ids.includes('desporto'));
+    assert.equal(ids.includes('tema'), false);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.equal(categories.find((c) => c.id === 'informacao').label, 'Informação');
+    assert.equal(categories.find((c) => c.id === 'ficcao').label, 'Ficção');
+    assert.ok(categories.every((c) => c.url.startsWith('https://www.rtp.pt/play/programas/')));
+});
+
+test('the recent list becomes one programme per id, keeping the latest card', () => {
+    const programmes = RTP.parseProgrammes(fixture('programas.html'));
+
+    assert.ok(programmes.length >= 5);
+    assert.equal(new Set(programmes.map((p) => p.id)).size, programmes.length);
+    const jornal = programmes.find((p) => p.id === 'p16194');
+    assert.equal(jornal.name, 'Jornal 2');
+    assert.equal(jornal.path, '/play/p16194/jornal-2');
+    assert.equal(jornal.episodePath, '/play/p16194/e970893/jornal-2');
+    assert.equal(jornal.kind, 'video');
+    assert.ok(jornal.image.startsWith('https://cdn-images.rtp.pt/'));
+    const radio = programmes.find((p) => p.id === 'p7496');
+    assert.equal(radio.kind, 'audio');
+});
+
+test('a programme page gives its name, description, image and episodes', () => {
+    const programme = RTP.parseProgramme(fixture('programme.html'));
+
+    assert.equal(programme.name, 'Jornal 2');
+    assert.match(programme.description, /Hugo Gilberto/);
+    assert.equal(programme.path, '/play/p16194/jornal-2');
+    assert.ok(programme.image.startsWith('https://cdn-images.rtp.pt/'));
+    assert.equal(programme.episodes.length, 4);
+    assert.deepEqual(programme.episodes.map((e) => e.id), ['970893', '970760', '970480', '970219']);
+    assert.ok(programme.episodes.every((e) => RTP.isPlayPath(e.path)));
+    assert.equal(programme.episodes[0].date, '28 nov. 2026');
+});
+
+test('a programme page keeps only its own episodes, not related-programme cards', () => {
+    const html = `
+        <link rel="canonical" href="https://www.rtp.pt/play/p10/show">
+        <h1>Show</h1>
+        <article class="episode-article"><a href="/play/p10/e1/show"><p class="episode-title">Show</p></a></article>
+        <article class="episode-article"><a href="/play/p11/e2/other"><p class="episode-title">Other</p></a></article>`;
+    const programme = RTP.parseProgramme(html);
+
+    assert.equal(programme.id, 'p10');
+    assert.deepEqual(programme.episodes.map((e) => e.path), ['/play/p10/e1/show']);
+});
+
+test('a clear episode gives a clear HLS and DASH URL from the last player block', () => {
+    const episode = RTP.parseEpisode(fixture('episode-clear.html'));
+
+    assert.equal(episode.drm, false);
+    assert.equal(episode.mediaType, 'video');
+    assert.equal(episode.streamType, 'ondemand');
+    assert.match(episode.hls, /^https:\/\/streaming-vod\.rtp\.pt\/hls\/nas2\.share,/);
+    assert.match(episode.dash, /^https:\/\/streaming-vod\.rtp\.pt\/dash\/nas2\.share,/);
+    assert.equal(episode.fps, '');
+    assert.equal(episode.name, 'Jornal 2');
+    assert.equal(episode.episodeDate, '28 nov. 2026');
+});
+
+test('a protected episode is marked DRM and gives the FairPlay HLS and Widevine DASH URLs', () => {
+    const episode = RTP.parseEpisode(fixture('episode-drm.html'));
+
+    assert.equal(episode.drm, true);
+    assert.equal(episode.mediaType, 'video');
+    assert.equal(episode.hls, '');
+    assert.match(episode.fps, /^https:\/\/streaming-vod\.rtp\.pt\/drm-fps\/nas2\.share,/);
+    assert.match(episode.dash, /^https:\/\/streaming-vod\.rtp\.pt\/drm-dash\/nas2\.share,/);
+});
+
+test('a protected episode with an inline fps field is still DRM', () => {
+    const episode = RTP.parseEpisode(fixture('episode-drm-inline.html'));
+
+    assert.equal(episode.drm, true);
+    assert.equal(episode.hls, '');
+    assert.match(episode.fps, /drm-fps/);
+    assert.match(episode.dash, /drm-dash/);
+});
+
+test('a radio episode is clear audio with a plain MP3 URL', () => {
+    const episode = RTP.parseEpisode(fixture('episode-audio.html'));
+
+    assert.equal(episode.drm, false);
+    assert.equal(episode.mediaType, 'audio');
+    assert.match(episode.hls, /^https:\/\/cdn-ondemand\.rtp\.pt\/.*\.mp3$/);
+    assert.equal(episode.dash, '');
+    assert.match(episode.episodeTitle, /Principezinho/);
+});
+
+test('a clear episode with an inline hls string parses without a var f', () => {
+    const episode = RTP.parseEpisode(fixture('episode-clear-inline.html'));
+
+    assert.equal(episode.drm, false);
+    assert.match(episode.hls, /^https:\/\/streaming-vod\.rtp\.pt\/hls\//);
+    assert.equal(episode.dash, '');
+});
+
+test('a protected URL is treated as DRM even if the page says false', () => {
+    const html = `<script>
+        var f = {hls : "https://streaming-vod.rtp.pt/drm-fps/x/master.m3u8"};
+        var player1 = new RTPPlayer({ file: f, drm: false, mediaType: "video" });
+    </script>`;
+    assert.equal(RTP.parseEpisode(html).drm, true);
+});
+
+test('stream URLs that leave https rtp.pt are dropped, never handed to the player', () => {
+    const episode = RTP.parseEpisode(fixture('episode-hostile.html'));
+
+    assert.equal(episode.hls, '');
+    assert.equal(episode.fps, '');
+    assert.equal(episode.dash, '');
+});
+
+test('only /play/p paths are fetched', () => {
+    assert.equal(RTP.isPlayPath('/play/p16194/jornal-2'), true);
+    assert.equal(RTP.isPlayPath('/play/p16194/e970893/jornal-2'), true);
+    assert.equal(RTP.isPlayPath('/play/p253'), true);
+    for (const bad of [
+        '//evil.example/play/p1/x',
+        'https://www.rtp.pt/play/p1/x',
+        '/play/direto/rtp1',
+        '/play/p1/e1/x?next=https://evil.example',
+        '/play/p1/../secret',
+        '',
+        null
+    ]) {
+        assert.equal(RTP.isPlayPath(bad), false, String(bad));
+    }
+    assert.equal(RTP.playUrl('/play/p1/x'), 'https://www.rtp.pt/play/p1/x');
+    assert.equal(RTP.playUrl('//evil.example/x'), '');
+});
+
+test('programme letters ignore accents and keep numbers together', () => {
+    assert.equal(RTP.letterOf('Árvore'), 'A');
+    assert.equal(RTP.letterOf('jornal 2'), 'J');
+    assert.equal(RTP.letterOf('Órgão'), 'O');
+    assert.equal(RTP.letterOf('24 Horas'), '#');
+    assert.equal(RTP.letterOf(''), '#');
+    assert.equal(RTP.letterOf(null), '#');
+});
+
+test('the letter filter keeps the loaded list when All is selected', () => {
+    const list = [
+        { name: 'Jornal 2' },
+        { name: 'Árvore' },
+        { name: '24 Horas' }
+    ];
+    assert.equal(RTP.filterByLetter(list, 'All').length, 3);
+    assert.deepEqual(RTP.filterByLetter(list, 'A').map((p) => p.name), ['Árvore']);
+    assert.deepEqual(RTP.filterByLetter(list, '#').map((p) => p.name), ['24 Horas']);
+    assert.deepEqual(RTP.filterByLetter(list, 'Z'), []);
+});

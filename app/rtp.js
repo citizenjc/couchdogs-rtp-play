@@ -334,6 +334,279 @@
         return p.day + '/' + p.month;
     }
 
+    // ----- on demand ---------------------------------------------------------
+
+    // Links in the on-demand pages are relative paths under /play/. Only those
+    // are ever turned into a request: no absolute URL, no scheme-relative
+    // path, no query and no dot segments from a page.
+    function isPlayPath(path) {
+        if (typeof path !== 'string') return false;
+        if (path.indexOf('//') !== -1 || path.indexOf('..') !== -1) return false;
+        return /^\/play\/p\d+(?:\/(?:e\d+\/)?[a-z0-9-]+)?\/?$/i.test(path);
+    }
+
+    function playUrl(path) {
+        return isPlayPath(path) ? ORIGIN + path : '';
+    }
+
+    function programmeUrl(path) {
+        return playUrl(path);
+    }
+
+    function categoryUrl(id) {
+        if (!/^[a-z0-9-]+$/i.test(String(id || ''))) return '';
+        return ORIGIN + '/play/programas/' + id + '/canal';
+    }
+
+    function recentUrl() {
+        return ORIGIN + '/play/programas';
+    }
+
+    function cardName(body, path) {
+        var name = stripTags(firstMatch(body, /<p\b[^>]*class="[^"]*\bepisode-title\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i));
+        if (!name) {
+            name = decodeEntities(firstMatch(body, /<a\b[^>]*\btitle="([^"]+)"/i))
+                .replace(/^Aceder a\s+/i, '');
+        }
+        if (!name) {
+            name = decodeEntities(firstMatch(body, /<img\b[^>]*\balt="Imagem do Programa \/ Episi[^"]*? - ([^"]+)"/i));
+        }
+        if (!name) {
+            var bits = String(path || '').split('/');
+            var slug = bits[bits.length - 1] || '';
+            if (/^e\d+$/i.test(slug)) slug = bits[bits.length - 2] || '';
+            name = slug.replace(/-/g, ' ');
+        }
+        return name;
+    }
+
+    // Cards on the recent, category and A-Z pages:
+    //   <article class="... episode-article">
+    //     <a class="episode-item" href="/play/p16194/e970893/jornal-2" title="...">
+    //       <img src="...">
+    //       <p class="episode-title">Jornal 2</p><div class="episode-date">...</div>
+    //     </a>
+    //   </article>
+    // The card is one episode; the programme is the p<id> part. The first card
+    // for a programme is its latest episode, so the list becomes a programme
+    // catalogue by keeping the first card per id.
+    function parseCards(html) {
+        var re = /<article\b[^>]*\bclass="[^"]*\bepisode-article\b[^"]*"[^>]*>([\s\S]*?)<\/article>/gi;
+        var cards = [];
+        var m;
+        while ((m = re.exec(html || ''))) {
+            var body = m[1];
+            var path = decodeEntities(firstMatch(body, /<a\b[^>]*\bhref="([^"]+)"/i));
+            if (!isPlayPath(path)) continue;
+            var idMatch = /^\/play\/(p\d+)/i.exec(path);
+            var episodeMatch = /\/e(\d+)\//i.exec(path);
+            if (!idMatch) continue;
+            var id = idMatch[1];
+            var bits = path.split('/');
+            var slug = bits[bits.length - 1] || '';
+            if (/^e\d+$/i.test(slug)) slug = '';
+            var programmePath = '/play/' + id + (slug ? '/' + slug : '');
+            var icon = firstMatch(body, /<i\b[^>]*\bclass="([^"]+)"/i);
+            cards.push({
+                id: id,
+                episodeId: episodeMatch ? episodeMatch[1] : '',
+                path: programmePath,
+                episodePath: path,
+                name: cardName(body, path),
+                date: stripTags(firstMatch(body, /<div\b[^>]*class="[^"]*\bepisode-date\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i)),
+                image: absoluteUrl(decodeEntities(firstMatch(body, /<img\b[^>]*\bsrc="([^"]+)"/i))),
+                kind: /fa-(?:headphones|volume|music|podcast)/i.test(icon) ? 'audio' : 'video'
+            });
+        }
+        return cards;
+    }
+
+    function parseProgrammes(html) {
+        var seen = {};
+        return parseCards(html).filter(function (card) {
+            if (seen[card.id]) return false;
+            seen[card.id] = true;
+            return true;
+        });
+    }
+
+    // The category rail on /play/programas:
+    //   <a title="Programas de Informação" href="/play/programas/informacao/canal">
+    //     <div class="meta-data"><h4>Informação</h4></div></a>
+    function parseCategories(html) {
+        var re = /<a\b[^>]*\bhref="\/play\/programas\/([a-z0-9-]+)\/canal"[^>]*>([\s\S]*?)<\/a>/gi;
+        var out = [];
+        var seen = {};
+        var m;
+        while ((m = re.exec(html || ''))) {
+            var id = m[1];
+            if (id === 'tema' || seen[id]) continue;
+            var body = m[2];
+            var label = stripTags(firstMatch(body, /<h4\b[^>]*>([\s\S]*?)<\/h4>/i))
+                || decodeEntities(firstMatch(m[0], /<a\b[^>]*\btitle="Programas de ([^"]+)"/i));
+            if (!label) continue;
+            seen[id] = true;
+            out.push({ id: id, label: label, url: categoryUrl(id) });
+        }
+        return out;
+    }
+
+    // A programme page: title, description, image and its episode cards.
+    function parseProgramme(html) {
+        var text = html || '';
+        var canonical = decodeEntities(firstMatch(text, /<link\b[^>]*\brel="canonical"[^>]*\bhref="([^"]+)"/i));
+        var canonicalPath = canonical.replace(/^https:\/\/www\.rtp\.pt/, '');
+        var canonicalId = /^\/play\/(p\d+)/i.exec(canonicalPath);
+        var programmeId = canonicalId ? canonicalId[1] : '';
+        // A programme page can carry related-programme cards; keep only its
+        // own episodes (or, without a canonical, the first card's programme).
+        var cards = parseCards(text).filter(function (card) {
+            return !!card.episodeId && (!programmeId || card.id === programmeId);
+        });
+        var seen = {};
+        var episodes = cards.filter(function (card) {
+            if (seen[card.episodeId]) return false;
+            seen[card.episodeId] = true;
+            return true;
+        });
+        return {
+            id: programmeId || (episodes.length ? episodes[0].id : ''),
+            path: isPlayPath(canonicalPath) ? canonicalPath : (episodes.length ? episodes[0].path : ''),
+            name: stripTags(firstMatch(text, /<h1\b[^>]*>([\s\S]*?)<\/h1>/i)),
+            description: stripTags(firstMatch(text,
+                /<div\b[^>]*class="[^"]*\bprogram-info-detail\b[^"]*"[^>]*>[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/i)),
+            image: absoluteUrl(
+                imgAttrByClass(text, 'program-img', 'src') ||
+                imgAttrByClass(text, 'program-bg', 'src') ||
+                firstMatch(text, /<img\b[^>]*\bclass="[^"]*\bprogram-img\b[^"]*"[^>]*\bsrc="([^"]+)"/i)
+            ),
+            episodes: episodes.map(function (card) {
+                return {
+                    id: card.episodeId,
+                    path: card.episodePath,
+                    date: card.date,
+                    image: card.image,
+                    kind: card.kind
+                };
+            })
+        };
+    }
+
+    function decodeFileField(text) {
+        var parts = [];
+        var re = /(\w+)\s*:\s*(atob\(\s*decodeURIComponent\((\[.*?\])\s*\.join\(""\)\)|"([^"]*)")/g;
+        var m;
+        while ((m = re.exec(text || ''))) {
+            var value = m[3] ? decodeBase64Chunks(m[3]) : m[4];
+            parts.push([m[1], value]);
+        }
+        return parts;
+    }
+
+    function decodeBase64Chunks(block) {
+        try {
+            var chunks = JSON.parse(block);
+            var encoded = chunks.join('');
+            encoded = decodeURIComponent(encoded);
+            return atob(encoded);
+        } catch (error) {
+            return '';
+        }
+    }
+
+    function decodeFileValue(value) {
+        var text = String(value || '').trim();
+        if (text.charAt(0) === '{') {
+            var fields = {};
+            decodeFileField(text).forEach(function (pair) { fields[pair[0]] = pair[1]; });
+            return fields;
+        }
+        if (text.indexOf('atob') === 0) {
+            var m = /atob\(\s*decodeURIComponent\((\[.*?\])\s*\.join\(""\)\)/.exec(text);
+            return m ? { url: decodeBase64Chunks(m[1]) } : {};
+        }
+        if (text.charAt(0) === '"') return { url: text.slice(1, -1) };
+        return {};
+    }
+
+    // The last real player config on an episode page. Pages carry decoys in
+    // comments (an old 2021 URL), so take the last new RTPPlayer({...}) and the
+    // `file` it refers to, never the first hls string on the page.
+    function parseEpisode(html) {
+        var text = html || '';
+        var starts = [];
+        var re = /new\s+RTPPlayer\s*\(\s*\{/g;
+        var m;
+        while ((m = re.exec(text))) starts.push(m.index);
+        var block = starts.length ? text.slice(starts[starts.length - 1], starts[starts.length - 1] + 12000) : '';
+
+        var drmMatch = null;
+        var drmRe = /\bdrm\s*:\s*(true|false)/g;
+        while ((m = drmRe.exec(block))) drmMatch = m;
+        var mediaMatch = null;
+        var mediaRe = /\bmediaType\s*:\s*"([^"]+)"/g;
+        while ((m = mediaRe.exec(block))) mediaMatch = m;
+        var typeMatch = null;
+        var typeRe = /\bstreamType\s*:\s*"([^"]+)"/g;
+        while ((m = typeRe.exec(block))) typeMatch = m;
+
+        var fileMatch = null;
+        var fileRe = /\bfile\s*:\s*(\{[^}]*\}|"[^"]*"|\bf\b)/g;
+        while ((m = fileRe.exec(block))) fileMatch = m;
+        var value = '';
+        if (fileMatch) {
+            value = fileMatch[1];
+            if (value.trim() === 'f') {
+                var prefix = starts.length ? text.slice(0, starts[starts.length - 1]) : '';
+                var varRe = /\bvar\s+f\s*=\s*([\s\S]*?);/g;
+                var found = null;
+                while ((m = varRe.exec(prefix))) found = m;
+                value = found ? found[1] : '';
+            }
+        }
+        var fields = decodeFileValue(value);
+        var clear = [fields.hls, fields.url, fields.mp4].filter(function (url) {
+            return isStreamUrl(url);
+        })[0] || '';
+        var drmHls = isStreamUrl(fields.fps) ? fields.fps : '';
+        var dash = isStreamUrl(fields.dash) ? fields.dash : '';
+
+        var drm = drmMatch ? drmMatch[1] === 'true' : false;
+        // A protected URL wins over a missing or stale flag: never hand an
+        // encrypted rendition to the clear player.
+        if (drmHls || /\/drm-/.test(clear + dash)) drm = true;
+
+        var episodeTitle = decodeEntities(firstMatch(block, /\bepisode\s*:\s*\{[^}]*?\btitle\s*:\s*"([^"]*)"/i));
+        var episodeDate = decodeEntities(firstMatch(block, /\bepisode\s*:\s*\{[^}]*?\bdate\s*:\s*"([^"]*)"/i));
+        var programmeTitle = decodeEntities(firstMatch(block, /\bprogram\s*:\s*\{[^}]*?\btitle\s*:\s*"([^"]*)"/i));
+
+        return {
+            drm: drm,
+            mediaType: mediaMatch ? mediaMatch[1] : 'video',
+            streamType: typeMatch ? typeMatch[1] : '',
+            hls: clear,
+            fps: drmHls,
+            dash: dash,
+            episodeTitle: episodeTitle,
+            episodeDate: episodeDate,
+            programmeTitle: programmeTitle,
+            name: stripTags(firstMatch(text, /<h1\b[^>]*>([\s\S]*?)<\/h1>/i))
+        };
+    }
+
+    function letterOf(name) {
+        var text = String(name || '').trim();
+        var plain = text.normalize ? text.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : text;
+        var first = plain.charAt(0).toUpperCase();
+        return /[A-Z]/.test(first) ? first : '#';
+    }
+
+    function filterByLetter(programmes, letter) {
+        var list = programmes || [];
+        if (!letter || letter === 'All') return list.slice();
+        return list.filter(function (programme) { return letterOf(programme.name) === letter; });
+    }
+
     return {
         ORIGIN: ORIGIN,
         EPG_IDS: EPG_IDS,
@@ -359,6 +632,18 @@
         lisbonToDate: lisbonToDate,
         lisbonNow: lisbonNow,
         addDays: addDays,
-        dayLabel: dayLabel
+        dayLabel: dayLabel,
+        isPlayPath: isPlayPath,
+        playUrl: playUrl,
+        programmeUrl: programmeUrl,
+        categoryUrl: categoryUrl,
+        recentUrl: recentUrl,
+        parseCards: parseCards,
+        parseProgrammes: parseProgrammes,
+        parseCategories: parseCategories,
+        parseProgramme: parseProgramme,
+        parseEpisode: parseEpisode,
+        letterOf: letterOf,
+        filterByLetter: filterByLetter
     };
 }));

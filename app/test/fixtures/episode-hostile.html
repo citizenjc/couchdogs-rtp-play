@@ -1,0 +1,12 @@
+<!-- synthetic: a page that points the player off RTP (kept for the parser tests) -->
+<!doctype html>
+<html><body>
+<h1>Hostile</h1>
+<script>
+var player1 = new RTPPlayer({
+  file: {hls : "https://evil.example/x.m3u8", fps : "http://streaming-vod.rtp.pt/x.m3u8", dash : "https://rtp.pt.evil.example/manifest.mpd"},
+  drm: false,
+  mediaType: "video",
+});
+</script>
+</body></html>

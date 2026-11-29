@@ -13,3 +13,18 @@ into the app.
 | `channel-rtpmemoria.html` | `https://www.rtp.pt/play/direto/rtpmemoria` |
 | `epg-rtp1.json` | `https://www.rtp.pt/EPG/json/rtp-channels-page/list-grid/tv/1/28-11-2026/lis` |
 | `epg-rtpacores.json` | `https://www.rtp.pt/EPG/json/rtp-channels-page/list-grid/tv/3/28-11-2026/lis` |
+
+The on-demand fixtures were captured on 2026-11-29 (Lisbon), also with a normal
+Chrome user agent and `Referer: https://www.rtp.pt/play/`. They keep only the
+category rail, programme/episode cards or player config the parsers read.
+
+| File | From |
+|---|---|
+| `programas.html` | `https://www.rtp.pt/play/programas` (category rail and six cards) |
+| `programme.html` | `https://www.rtp.pt/play/p16194/jornal-2` (header and four episodes) |
+| `episode-clear.html` | `https://www.rtp.pt/play/p16194/e970893/jornal-2` (clear HLS + DASH, plus the older decoy) |
+| `episode-drm.html` | `https://www.rtp.pt/play/p13192/e970707/cinco-dias-cinco-noites` (FairPlay HLS + Widevine DASH) |
+| `episode-drm-inline.html` | `https://www.rtp.pt/play/p11658/e970663/nefertine-no-nilo` (inline `fps`) |
+| `episode-audio.html` | `https://www.rtp.pt/play/p17429/e968781/o-principezinho` (clear MP3) |
+| `episode-clear-inline.html` | `https://www.rtp.pt/play/p9395/e970649/power-players` (inline `hls`) |
+| `episode-hostile.html` | Synthetic: a player config pointing off https RTP (URL-validation test) |
