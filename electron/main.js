@@ -9,6 +9,7 @@
 const { app, BrowserWindow, ipcMain, session, net } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const rtpFetch = require('./rtp-fetch.js');
 
 const APP_FILE = pathToFileURL(path.join(__dirname, '..', 'app', 'index.html')).href;
 const ORIGIN = 'https://www.rtp.pt';
@@ -32,31 +33,10 @@ const RTP_URLS = ['*://rtp.pt/*', '*://*.rtp.pt/*'];
 
 let win = null;
 
-function allowed(url) {
-    let parsed;
-    try {
-        parsed = new URL(url);
-    } catch {
-        return false;
-    }
-    if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname;
-    return host === 'rtp.pt' || host.endsWith('.rtp.pt');
-}
-
-async function fetchText(url) {
-    if (!allowed(url)) throw new Error('couchdogs: refusing a URL outside https://rtp.pt');
+function fetchText(url) {
     // A stalled connection must fail, not leave "Loading channels…" forever:
-    // the screen would then have nothing focusable to leave it with. A
-    // redirect takes the fetch somewhere this function did not vet.
-    const response = await net.fetch(url, {
-        headers: HEADERS,
-        cache: 'no-store',
-        redirect: 'error',
-        signal: AbortSignal.timeout(15000)
-    });
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    return response.text();
+    // the screen would then have nothing focusable to leave it with.
+    return rtpFetch.fetchText(net.fetch, url, { headers: HEADERS, timeoutMs: 15000 });
 }
 
 // Header names arrive in whatever case the sender used. Replace every variant
