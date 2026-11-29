@@ -68,13 +68,15 @@ h1 {
     font: 700 4vh/1 Quicksand, system-ui, sans-serif;
     letter-spacing: .1vh;
 }
-#nav { position: relative; display: flex; gap: 1.2vh; margin-left: 10vh; }
+#nav { position: relative; display: flex; gap: 1.4vh; margin-left: 10vh; }
+/* At least as big as a category on Programas (2.2vh text, 1.3vh padding),
+   so the tabs read and tap from the couch and on a phone. */
 .navchip {
-    padding: 1.2vh 2.4vh;
-    border-radius: 1vh;
+    padding: 1.6vh 3.2vh;
+    border-radius: 1.2vh;
     background: transparent;
     color: var(--dim);
-    font: 700 2.3vh Quicksand, system-ui, sans-serif;
+    font: 700 2.9vh Quicksand, system-ui, sans-serif;
     outline: .5vh solid transparent;
     transition: outline-color .12s, transform .12s, color .12s;
 }

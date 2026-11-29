@@ -8,7 +8,7 @@ const TEXT = require('../text.js');
 test('the string table is European Portuguese and fills named values', () => {
     const t = TEXT.t;
 
-    assert.equal(t('nav.ondemand'), 'A pedido');
+    assert.equal(t('nav.ondemand'), 'Programas');
     assert.equal(t('hint.watch'), 'Ver');
     assert.equal(t('od.showing', { loaded: 12, total: 14 }), 'A mostrar 12 de 14 episódios');
     assert.equal(t('od.emptyLetter', { letter: 'V' }), 'Não há programas começados por V nesta lista.');

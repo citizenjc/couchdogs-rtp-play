@@ -88,6 +88,8 @@
         overlay: false,
         focused: null,
         focusMemory: {},
+        lastItem: {},
+        holdTabs: false,
         inputKind: 'pad',
         todayKey: RTP.datePath(new Date()),
         playerKind: 'live',
@@ -179,8 +181,31 @@
         return Array.prototype.slice.call(scope.querySelectorAll('[data-focus]')).filter(visible);
     }
 
+    // The tab row is the way into every screen. While the viewer is moving
+    // along it (holdTabs), a screen that finishes loading must not pull focus
+    // into its content: it only notes where focus would have gone, and the
+    // Down press lands there unless the viewer left an item for the tabs.
+    function currentTab() {
+        return els.nav.querySelector('.navchip.sel') || els.nav.querySelector('.navchip');
+    }
+
+    function rememberItem(node, list, force) {
+        var region = regionOf(node);
+        var peers = list.filter(function (item) { return regionOf(item) === region; });
+        var index = peers.indexOf(node);
+        if (index < 0) return;
+        if (force || !state.lastItem[state.screen]) {
+            state.lastItem[state.screen] = { region: region, index: index };
+        }
+    }
+
     function setFocus(node, scroll) {
         var list = focusables();
+        if (state.holdTabs && node && state.screen !== 'player' && regionOf(node) !== 'nav') {
+            rememberItem(node, list, false);
+            node = currentTab();
+            scroll = false;
+        }
         if (state.focused) state.focused.classList.remove('focus');
         state.focused = node && list.indexOf(node) >= 0 ? node : null;
         if (!state.focused) return;
@@ -282,11 +307,48 @@
         odCategories: { right: ['odGrid'] }
     };
 
+    function navChips() {
+        return Array.prototype.slice.call(els.nav.querySelectorAll('.navchip'));
+    }
+
+    // Down from a tab goes back to the item the viewer left on this screen.
+    function enterContent() {
+        state.holdTabs = false;
+        var list = focusables().filter(function (node) { return regionOf(node) !== 'nav'; });
+        var memory = state.lastItem[state.screen];
+        var target = null;
+        if (memory) {
+            var peers = list.filter(function (node) { return regionOf(node) === memory.region; });
+            if (peers.length) target = peers[Math.min(memory.index, peers.length - 1)];
+        }
+        setFocus(target || list[0] || null);
+    }
+
+    // Left and Right on the tab row change screen at once: the content follows
+    // focus, and focus stays on the tab so the next press keeps going.
+    function switchTab(chip) {
+        showScreen(chip.dataset.nav, true);
+        setFocus(chip, false);
+    }
+
+    function moveOnTabs(current, direction) {
+        if (direction === 'down') { enterContent(); return; }
+        if (direction === 'up') return;
+        var chips = navChips();
+        var next = chips[chips.indexOf(current) + (direction === 'left' ? -1 : 1)];
+        if (next) switchTab(next);
+    }
+
     function moveFocus(direction) {
         var list = focusables();
         if (!list.length) return;
         var current = state.focused && list.indexOf(state.focused) >= 0 ? state.focused : null;
         if (!current) { setFocus(list[0]); return; }
+        if (state.screen !== 'player' && regionOf(current) === 'nav') {
+            moveOnTabs(current, direction);
+            return;
+        }
+        state.holdTabs = false;
 
         var region = regionOf(current);
         var same = list.filter(function (node) {
@@ -314,6 +376,13 @@
         var next = scanDirection(current, others, direction, horizontal);
         if (!next && !horizontal) next = scanDirection(current, others, direction, false);
         if (!next) return;
+        // Up past the first row lands on the tab of this screen, not on
+        // whichever tab is geometrically nearest.
+        if (regionOf(next) === 'nav') {
+            rememberItem(current, list, true);
+            setFocus(currentTab());
+            return;
+        }
         var otherRegion = regionOf(next);
         var otherMembers = list.filter(function (node) { return regionOf(node) === otherRegion; });
         setFocus(landingIn(current, otherMembers, direction) || next);
@@ -328,6 +397,7 @@
         var current = state.focused && list.indexOf(state.focused) >= 0 ? state.focused : null;
         if (!current) { setFocus(list[0]); return; }
         var region = regionOf(current);
+        if (region === 'nav') { moveFocus(direction); return; }
         var peers = list.filter(function (node) { return regionOf(node) === region; });
         if (peers.length < 2) { moveFocus(direction); return; }
 
@@ -352,7 +422,13 @@
 
     function activate(node) {
         if (!node) return;
-        if (node.dataset.nav) { showScreen(node.dataset.nav); return; }
+        if (node.dataset.nav) {
+            // A tap opens the screen; A on the focused tab steps into it.
+            if (state.inputKind === 'pointer') showScreen(node.dataset.nav);
+            else enterContent();
+            return;
+        }
+        state.holdTabs = false;
         if (node.dataset.action === 'retry') { boot(); return; }
         if (node.dataset.action === 'odretry') { retryOndemand(); return; }
         if (node.dataset.action === 'odretryprogramme') { openProgramme(state.od.programmeKey); return; }
@@ -1233,7 +1309,8 @@
 
     // ----- player ------------------------------------------------------------
 
-    function showScreen(name) {
+    function showScreen(name, keepTabs) {
+        state.holdTabs = !!keepTabs;
         if (state.screen === 'player') { state.returnScreen = name; }
         if (name === 'guide') renderGuide();
         else if (name === 'ondemand') renderOndemand();
@@ -1700,6 +1777,7 @@
     }
 
     function back() {
+        state.holdTabs = false;
         if (state.screen === 'player') { leavePlayer(); return; }
         if (state.screen === 'guide' && state.guideDetail) { closeGuideDetails(); return; }
         if (state.screen === 'programme') { cancelOndemandWait(); renderOndemand(); return; }
