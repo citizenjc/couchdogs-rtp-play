@@ -256,6 +256,22 @@ test('a protected URL is treated as DRM even if the page says false', () => {
     assert.equal(RTP.parseEpisode(html).drm, true);
 });
 
+test('a plain-http clear URL is a host problem, not a missing episode', () => {
+    const html = `<script>
+        var f = {hls : "http://cdn-ondemand.rtp.pt/audio/x.mp3"};
+        new RTPPlayer({ file: f, drm: false, mediaType: "audio" });
+    </script>`;
+    const episode = RTP.parseEpisode(html);
+
+    assert.equal(episode.hls, '');
+    assert.equal(episode.hostBlocked, true);
+    const safe = RTP.parseEpisode(`<script>
+        var f = {hls : "https://streaming-vod.rtp.pt/hls/test/master.m3u8"};
+        new RTPPlayer({ file: f, drm: false, mediaType: "video" });
+    </script>`);
+    assert.equal(safe.hostBlocked, false);
+});
+
 test('stream URLs that leave https rtp.pt are dropped, never handed to the player', () => {
     const episode = RTP.parseEpisode(fixture('episode-hostile.html'));
 

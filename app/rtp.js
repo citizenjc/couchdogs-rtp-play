@@ -788,9 +788,14 @@
             }
         }
         var fields = decodeFileValue(value);
-        var clear = [fields.hls, fields.url, fields.mp4].filter(function (url) {
+        var candidates = [fields.hls, fields.url, fields.mp4].filter(Boolean);
+        var clear = candidates.filter(function (url) {
             return isStreamUrl(url);
         })[0] || '';
+        // A URL the page did send but the app will not load is a host problem,
+        // not a missing episode: the screen should say so instead of offering
+        // a retry that can never work.
+        var hostBlocked = candidates.length > 0 && !clear;
         var drmHls = isStreamUrl(fields.fps) ? fields.fps : '';
         var dash = isStreamUrl(fields.dash) ? fields.dash : '';
 
@@ -810,6 +815,7 @@
             hls: clear,
             fps: drmHls,
             dash: dash,
+            hostBlocked: hostBlocked,
             episodeTitle: episodeTitle,
             episodeDate: episodeDate,
             programmeTitle: programmeTitle,
