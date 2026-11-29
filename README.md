@@ -5,12 +5,14 @@ made for [Couchdogs](https://github.com/citizenjc/couchdogs). It is not made or
 endorsed by RTP, and it uses RTP's public pages and streams the way a browser
 does: no proxy, no DRM, no account and no bundled catalogue or guide data.
 
-The app has five screens. **Live** is a grid of RTP's TV and radio channels
-with the current and next programme. **Guide** shows one channel at a time,
-today and the next two days. **On demand** lists RTP Play's programmes by
-recent items and category, with a letter filter that only shows letters in
-the loaded list. **Programme** shows one programme's description, its season
-chips and its episodes, with a way to load older episodes. **Player** goes
+The interface is European Portuguese; the strings live in app/text.js so a
+second locale can be added later. The app has five screens. **Live** is a
+grid of RTP's TV and radio channels with the current and next programme.
+**Guide** shows one channel at a time, today and the next two days. **On
+demand** lists RTP Play's programmes by recent items and category, with a
+letter filter that only shows letters in the loaded list. **Programme** shows
+one programme's description, its season chips and its episodes, with a way to
+load older episodes. **Player** goes
 fullscreen with channel up/down and number keys for live, an info overlay for
 both, play/pause and seek for on demand, and B always goes back.
 Arrows/Enter/Escape and the Gamepad API (the virtual Xbox pad Couchdogs gives
