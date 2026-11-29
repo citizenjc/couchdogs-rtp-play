@@ -190,9 +190,19 @@ main::-webkit-scrollbar { display: none; }
     display: grid;
     grid-template-columns: minmax(22vw, 28vw) 1fr;
     gap: 3vw;
+    height: 62vh;
     min-height: 0;
 }
-.rail { display: flex; flex-direction: column; gap: 1.2vh; }
+.rail {
+    display: flex;
+    flex-direction: column;
+    gap: 1.2vh;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: .8vh;
+    scrollbar-width: none;
+}
+.rail::-webkit-scrollbar { display: none; }
 .chan {
     display: flex;
     align-items: center;
@@ -209,7 +219,17 @@ main::-webkit-scrollbar { display: none; }
 .chan .cname { font: 700 2.3vh Quicksand, system-ui, sans-serif; white-space: nowrap;
                overflow: hidden; text-overflow: ellipsis; }
 .chan .cnum { margin-left: auto; color: var(--dim); font: 700 1.9vh Quicksand, system-ui, sans-serif; }
-.programmes { display: flex; flex-direction: column; gap: 1vh; padding-bottom: 4vh; }
+.programmes {
+    display: flex;
+    flex-direction: column;
+    gap: 1vh;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: .8vh;
+    padding-bottom: 2vh;
+    scrollbar-width: none;
+}
+.programmes::-webkit-scrollbar { display: none; }
 .prow {
     display: grid;
     grid-template-columns: 13vh 1fr;
