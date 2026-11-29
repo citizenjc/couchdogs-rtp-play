@@ -95,6 +95,14 @@
         return src;
     }
 
+    // Image tags are page data too. Keep only https on RTP's own hosts, the
+    // same rule streams use: an http image is blocked by the CSP and would
+    // leave an empty tile, and an unrelated https host would be a tracker.
+    function imageUrl(src) {
+        var url = absoluteUrl(src);
+        return isStreamUrl(url) ? url : '';
+    }
+
     // A stream the app will hand to the player: https and RTP's own hosts,
     // because the parser reads a page that could one day point elsewhere.
     function isStreamUrl(url) {
@@ -182,7 +190,7 @@
                 kind: kind === 'radio' ? 'radio' : 'tv',
                 number: kind === 'radio' ? ++radioNumber : ++tvNumber,
                 name: name,
-                logo: absoluteUrl(logo),
+                logo: imageUrl(logo),
                 current: stripTags(firstMatch(body, /class="ev-title-epg"[^>]*>([\s\S]*?)<\/h4>/i))
             });
         }
@@ -426,7 +434,7 @@
                 episodePath: path,
                 name: cardName(body, path),
                 date: stripTags(firstMatch(body, /<div\b[^>]*class="[^"]*\bepisode-date\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i)),
-                image: absoluteUrl(decodeEntities(firstMatch(body, /<img\b[^>]*\bsrc="([^"]+)"/i))),
+                image: imageUrl(decodeEntities(firstMatch(body, /<img\b[^>]*\bsrc="([^"]+)"/i))),
                 kind: /fa-(?:headphones|volume|music|podcast)/i.test(icon) ? 'audio' : 'video'
             });
         }
@@ -487,7 +495,7 @@
             name: stripTags(firstMatch(text, /<h1\b[^>]*>([\s\S]*?)<\/h1>/i)),
             description: stripTags(firstMatch(text,
                 /<div\b[^>]*class="[^"]*\bprogram-info-detail\b[^"]*"[^>]*>[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/i)),
-            image: absoluteUrl(
+            image: imageUrl(
                 imgAttrByClass(text, 'program-img', 'src') ||
                 imgAttrByClass(text, 'program-bg', 'src') ||
                 firstMatch(text, /<img\b[^>]*\bclass="[^"]*\bprogram-img\b[^"]*"[^>]*\bsrc="([^"]+)"/i)

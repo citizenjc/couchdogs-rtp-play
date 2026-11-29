@@ -29,13 +29,21 @@ test('the live page gives TV and radio channels with names, logos and keys', () 
 test('a channel with no ev-logo takes its name from the image alt', () => {
     const html = `<span id="tv-1073" class="channel-on-air">
         <a title="Emiss&atilde;o em direto RTP Desporto 1 - A game" href="/play/direto/rtpdesporto1">
-          <img alt="Imagem de RTP Desporto 1" src="//cdn.example/one.png">
+          <img alt="Imagem de RTP Desporto 1" src="//cdn-images.rtp.pt/one.png">
           <h4 class="ev-title-epg">A game</h4>
         </a></span>`;
     const [channel] = RTP.parseChannels(html);
     assert.equal(channel.name, 'RTP Desporto 1');
-    assert.equal(channel.logo, 'https://cdn.example/one.png');
+    assert.equal(channel.logo, 'https://cdn-images.rtp.pt/one.png');
     assert.equal(channel.current, 'A game');
+});
+
+test('an image outside https rtp.pt is dropped, not painted', () => {
+    const html = `<span id="tv-1073" class="channel-on-air">
+        <a title="Emiss&atilde;o em direto RTP Desporto 1 - A game" href="/play/direto/rtpdesporto1">
+          <img alt="Imagem de RTP Desporto 1" src="http://cdn.example/one.png">
+        </a></span>`;
+    assert.equal(RTP.parseChannels(html)[0].logo, '');
 });
 
 test('the channel list ignores a block without a play link', () => {

@@ -192,6 +192,19 @@ test('an out-of-range HTML entity stays as text and never throws', () => {
     assert.equal(cards[1].name, 'Good');
 });
 
+test('programme and card images outside https rtp.pt are dropped', () => {
+    const html = `
+        <link rel="canonical" href="https://www.rtp.pt/play/p10/show">
+        <h1>Show</h1>
+        <img class="program-img" src="http://cdn-images.rtp.pt/show.png">
+        <article class="episode-article"><a href="/play/p10/e1/show">
+            <img src="https://tracker.example/pixel.png" alt="Imagem do Programa / Episiódio - Show"></a></article>`;
+    const programme = RTP.parseProgramme(html);
+
+    assert.equal(programme.image, '');
+    assert.equal(programme.episodes[0].image, '');
+});
+
 test('only /play/p paths are fetched', () => {
     assert.equal(RTP.isPlayPath('/play/p16194/jornal-2'), true);
     assert.equal(RTP.isPlayPath('/play/p16194/e970893/jornal-2'), true);
