@@ -330,8 +330,7 @@
         var radio = state.channels.filter(function (c) { return c.kind === 'radio'; });
         els.view.innerHTML =
             '<h2 class="group">TV</h2><div class="grid">' + tv.map(tileHtml).join('') + '</div>' +
-            (radio.length ? '<h2 class="group">Radio</h2><div class="grid">' + radio.map(tileHtml).join('') + '</div>' : '') +
-            '<p class="about">Unofficial app for RTP Play\'s live channels; not made or endorsed by RTP.</p>';
+            (radio.length ? '<h2 class="group">Radio</h2><div class="grid">' + radio.map(tileHtml).join('') + '</div>' : '');
 
         var keep = state.playerChannel && findByData('[data-key]', 'key', state.playerChannel.key);
         setFocus(keep || els.view.querySelector('[data-key]') || firstFocus(), false);
@@ -347,8 +346,7 @@
             '<p class="note">' + escapeHtml(text) + '</p>' +
             '<div class="grid">' +
             actionTile('retry', 'Try again', 'Fetch the live channel list once more') +
-            '</div>' +
-            '<p class="about">Unofficial app for RTP Play\'s live channels; not made or endorsed by RTP.</p>';
+            '</div>';
         setFocus(els.view.querySelector('[data-action="retry"]'), false);
     }
 
