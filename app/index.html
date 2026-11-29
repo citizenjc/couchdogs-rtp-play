@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-PT">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,15 +13,15 @@
         <span id="mark" aria-hidden="true"><i></i></span>
         <h1>RTP Play</h1>
         <nav id="nav">
-            <div class="navchip" data-focus data-nav="live">Live</div>
-            <div class="navchip" data-focus data-nav="guide">Guide</div>
-            <div class="navchip" data-focus data-nav="ondemand">On demand</div>
+            <div class="navchip" data-focus data-nav="live" data-text="nav.live">Direto</div>
+            <div class="navchip" data-focus data-nav="guide" data-text="nav.guide">Guia</div>
+            <div class="navchip" data-focus data-nav="ondemand" data-text="nav.ondemand">A pedido</div>
         </nav>
         <span id="clock"></span>
     </header>
 
     <main id="view" aria-live="polite">
-        <p class="note">Loading channels…</p>
+        <p class="note" data-text="loading.channels">A carregar os canais…</p>
     </main>
 
     <footer id="bar">
@@ -36,17 +36,18 @@
         <div id="pnext"></div>
     </div>
     <div id="pmessage">
-        <h2>This channel is not available right now</h2>
-        <p>RTP's feed did not answer. Try again, or pick another channel with B.</p>
+        <h2 data-text="error.channelUnavailable">Este canal não está disponível de momento</h2>
+        <p data-text="error.channelUnavailableDetail">O fluxo da RTP não respondeu. Tente novamente ou escolha outro canal com B.</p>
         <div class="actions">
-            <div class="button" data-focus data-paction="retry">Try again</div>
-            <div class="button" data-focus data-paction="back">Back</div>
+            <div class="button" data-focus data-paction="retry" data-text="action.tryAgain">Tentar novamente</div>
+            <div class="button" data-focus data-paction="back" data-text="action.back">Voltar</div>
         </div>
     </div>
 </section>
 
 <script src="vendor/hls.js/hls.min.js"></script>
 <script src="rtp.js"></script>
+<script src="text.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

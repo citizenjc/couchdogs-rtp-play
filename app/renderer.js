@@ -5,6 +5,13 @@
 (function () {
     var RTP = window.RTP;
     var escapeHtml = RTP.escapeHtml;
+    var T = window.TEXT.t;
+
+    function applyStaticText() {
+        Array.prototype.forEach.call(document.querySelectorAll('[data-text]'), function (node) {
+            node.textContent = T(node.dataset.text);
+        });
+    }
 
     // A browser preview with the saved fixtures: /app/?demo=1. Electron always
     // has window.rtp, so this cannot be reached in the real app.
@@ -261,31 +268,31 @@
     }
 
     function liveHints() {
-        setHints([['A / Enter', 'Watch'], ['←↑↓→', 'Move'], ['g', 'Guide'], ['B / Esc', 'Back']]);
+        setHints([['A / Enter', T('hint.watch')], ['←↑↓→', T('hint.move')], ['g', T('hint.guide')], ['B / Esc', T('hint.back')]]);
     }
 
     function guideHints() {
-        setHints([['A / Enter', 'Watch'], ['← →', 'Day'], ['↑ ↓', 'Channel'], ['B / Esc', 'Live']]);
+        setHints([['A / Enter', T('hint.watch')], ['← →', T('hint.day')], ['↑ ↓', T('hint.channel')], ['B / Esc', T('hint.live')]]);
     }
 
     function playerHints() {
         if (state.playerKind === 'ondemand') {
-            setHints([['A / Enter', 'Play / pause'], ['← →', 'Seek'], ['Y', 'Info'], ['B / Esc', 'Back']]);
+            setHints([['A / Enter', T('hint.playPause')], ['← →', T('hint.seek')], ['Y', T('hint.info')], ['B / Esc', T('hint.back')]]);
             return;
         }
-        setHints([['A / Enter', 'Info'], ['B / Esc', 'Back'], ['LB / RB', 'Channel'], ['1-9', 'Jump']]);
+        setHints([['A / Enter', T('hint.info')], ['B / Esc', T('hint.back')], ['LB / RB', T('hint.channel')], ['1-9', T('hint.jump')]]);
     }
 
     function ondemandHints() {
-        setHints([['A / Enter', 'Open'], ['←↑↓→', 'Move'], ['B / Esc', 'Live']]);
+        setHints([['A / Enter', T('hint.open')], ['←↑↓→', T('hint.move')], ['B / Esc', T('hint.live')]]);
     }
 
     function programmeHints() {
-        setHints([['A / Enter', 'Choose'], ['←↑↓→', 'Move'], ['B / Esc', 'Programmes']]);
+        setHints([['A / Enter', T('hint.choose')], ['←↑↓→', T('hint.move')], ['B / Esc', T('hint.programmes')]]);
     }
 
     function messageHints() {
-        setHints([['A / Enter', 'Choose'], ['B / Esc', 'Back']]);
+        setHints([['A / Enter', T('hint.choose')], ['B / Esc', T('hint.back')]]);
     }
 
     function setNav(name) {
@@ -298,13 +305,14 @@
     // ----- live --------------------------------------------------------------
 
     function tileHtml(channel) {
-        var nextDefault = RTP.hasGuide(channel.key) ? 'Guide…' : (channel.kind === 'radio' ? 'Live radio' : 'Live');
+        var nextDefault = RTP.hasGuide(channel.key) ? T('live.guideNext') :
+            (channel.kind === 'radio' ? T('live.radio') : T('live.live'));
         return '<div class="tile" data-focus data-key="' + escapeHtml(channel.key) + '" role="button">' +
             '<span class="num">' + channel.number + '</span>' +
             '<div class="logo">' + (channel.logo
                 ? '<img src="' + escapeHtml(channel.logo) + '" alt="">' : '') + '</div>' +
             '<div class="cname">' + escapeHtml(channel.name) + '</div>' +
-            '<div class="now" data-now>' + escapeHtml(channel.current || 'Live') + '</div>' +
+            '<div class="now" data-now>' + escapeHtml(channel.current || T('live.live')) + '</div>' +
             '<div class="next" data-next>' + escapeHtml(nextDefault) + '</div>' +
             '</div>';
     }
@@ -329,8 +337,9 @@
         var tv = state.channels.filter(function (c) { return c.kind === 'tv'; });
         var radio = state.channels.filter(function (c) { return c.kind === 'radio'; });
         els.view.innerHTML =
-            '<h2 class="group">TV</h2><div class="grid">' + tv.map(tileHtml).join('') + '</div>' +
-            (radio.length ? '<h2 class="group">Radio</h2><div class="grid">' + radio.map(tileHtml).join('') + '</div>' : '');
+            '<h2 class="group">' + T('group.tv') + '</h2><div class="grid">' + tv.map(tileHtml).join('') + '</div>' +
+            (radio.length ? '<h2 class="group">' + T('group.radio') + '</h2><div class="grid">' +
+                radio.map(tileHtml).join('') + '</div>' : '');
 
         var keep = state.playerChannel && findByData('[data-key]', 'key', state.playerChannel.key);
         setFocus(keep || els.view.querySelector('[data-key]') || firstFocus(), false);
@@ -345,18 +354,17 @@
             '<h2 class="group">RTP Play</h2>' +
             '<p class="note">' + escapeHtml(text) + '</p>' +
             '<div class="grid">' +
-            actionTile('retry', 'Try again', 'Fetch the live channel list once more') +
+            actionTile('retry', T('action.tryAgain'), T('hint.fetchLive')) +
             '</div>';
         setFocus(els.view.querySelector('[data-action="retry"]'), false);
     }
 
     function renderOffline() {
-        renderProblem('The channel list did not answer. Check the network, then try again.');
+        renderProblem(T('error.channelsOffline'));
     }
 
     function renderChanged() {
-        renderProblem('RTP Play\'s page changed, so its channel list could not be read. ' +
-            'The app needs an update; try again in case the page loaded only partly.');
+        renderProblem(T('error.channelsChanged'));
     }
 
     function todayKey() {
@@ -392,7 +400,7 @@
         var nowLine = tile.querySelector('[data-now]');
         var nextLine = tile.querySelector('[data-next]');
         if (next.now) nowLine.textContent = timeText(next.now.start) + ' · ' + next.now.name;
-        if (next.next) nextLine.textContent = 'Next ' + timeText(next.next.start) + ' · ' + next.next.name;
+        if (next.next) nextLine.textContent = T('live.next') + ' ' + timeText(next.next.start) + ' · ' + next.next.name;
         else nextLine.textContent = '';
     }
 
@@ -417,6 +425,14 @@
             '<span class="cnum">' + channel.number + '</span></div>';
     }
 
+    function guideDayLabel(offset) {
+        if (offset === 0) return T('day.today');
+        if (offset === 1) return T('day.tomorrow');
+        return new Intl.DateTimeFormat('pt-PT', {
+            timeZone: 'Europe/Lisbon', weekday: 'short', day: 'numeric', month: 'numeric'
+        }).format(RTP.addDays(new Date(), offset));
+    }
+
     function renderGuide() {
         state.screen = 'guide';
         cancelOndemandWait();
@@ -428,7 +444,7 @@
 
         var withGuide = state.channels.filter(function (c) { return RTP.hasGuide(c.key); });
         if (!withGuide.length) {
-            els.view.innerHTML = '<p class="note">The guide is not available. Use Live for the channels.</p>';
+            els.view.innerHTML = '<p class="note">' + escapeHtml(T('error.guideUnavailable')) + '</p>';
             setFocus(firstFocus(), false);
             return;
         }
@@ -440,11 +456,12 @@
             '<div class="tabs">' + [0, 1, 2].map(function (offset) {
                 return '<div class="day' + (offset === state.guideDay ? ' sel' : '') +
                     '" data-focus data-day="' + offset + '" role="button">' +
-                    escapeHtml(RTP.dayLabel(offset)) + '</div>';
+                    escapeHtml(guideDayLabel(offset)) + '</div>';
             }).join('') + '</div>' +
             '<div class="guide"><div class="rail">' + withGuide.map(chanRow).join('') + '</div>' +
-            '<div class="programmes" id="programmes"><p class="note">Loading guide…</p></div></div>' +
-            '<p class="about">Guide from RTP\'s own EPG. Channels without a guide play from Live.</p>';
+            '<div class="programmes" id="programmes"><p class="note">' +
+            escapeHtml(T('loading.guide')) + '</p></div></div>' +
+            '<p class="about">' + escapeHtml(T('guide.about')) + '</p>';
 
         var row = findByData('.chan[data-guide-key]', 'guideKey', state.guideKey);
         setFocus(row || firstFocus(), false);
@@ -506,12 +523,12 @@
         if (!panel || !state.guideKey) return;
         var hadFocus = !!(state.focused && panel.contains(state.focused));
         var key = state.guideKey;
-        panel.innerHTML = '<p class="note">Loading guide…</p>';
+        panel.innerHTML = '<p class="note">' + escapeHtml(T('loading.guide')) + '</p>';
 
         loadGuide(key, state.guideDay).then(function (guide) {
             if (token !== state.guideToken) return;
             if (!guide.programmes.length) {
-                panel.innerHTML = '<p class="note">No programmes for this day.</p>';
+                panel.innerHTML = '<p class="note">' + escapeHtml(T('error.guideEmpty')) + '</p>';
                 recoverGuideFocus(panel, hadFocus);
                 return;
             }
@@ -532,7 +549,7 @@
             recoverGuideFocus(panel, hadFocus);
         }).catch(function () {
             if (token !== state.guideToken) return;
-            panel.innerHTML = '<p class="note">The guide is not available right now.</p>';
+            panel.innerHTML = '<p class="note">' + escapeHtml(T('error.guideNow')) + '</p>';
             recoverGuideFocus(panel, hadFocus);
         });
     }
@@ -540,8 +557,7 @@
     // ----- on demand ---------------------------------------------------------
 
     function odAbout() {
-        return '<p class="about">On demand from RTP Play. A protected (DRM) episode ' +
-            'says so when you try to play it; the app plays the clear ones.</p>';
+        return '<p class="about">' + escapeHtml(T('od.about')) + '</p>';
     }
 
     function odCategoryChip(category) {
@@ -551,13 +567,14 @@
     }
 
     function odLetterChip(letter) {
+        var label = letter === 'All' ? T('od.all') : letter;
         return '<div class="letter' + (letter === state.od.letter ? ' sel' : '') +
             '" data-focus data-odletter="' + escapeHtml(letter) + '" role="button">' +
-            escapeHtml(letter) + '</div>';
+            escapeHtml(label) + '</div>';
     }
 
     function currentCategoryLabel() {
-        if (state.od.category === 'recent') return 'Recent';
+        if (state.od.category === 'recent') return T('od.recent');
         var found = state.od.categories.filter(function (category) {
             return category.id === state.od.category;
         })[0];
@@ -570,7 +587,7 @@
         var date = String(programme.date || '').trim();
         if (/^temporada\b/i.test(date)) return date.charAt(0).toUpperCase() + date.slice(1);
         if (date) return date;
-        return currentCategoryLabel() || (programme.kind === 'audio' ? 'Radio' : '');
+        return currentCategoryLabel() || (programme.kind === 'audio' ? T('group.radio') : '');
     }
 
     function odProgrammeTile(programme) {
@@ -591,12 +608,12 @@
         setNav('ondemand');
         ondemandHints();
         els.view.innerHTML =
-            '<h2 class="group">On demand</h2>' +
+            '<h2 class="group">' + escapeHtml(T('od.heading')) + '</h2>' +
             '<p class="note">' + escapeHtml(text) + '</p>' +
             '<div class="grid">' +
-            actionTile('odretry', 'Try again', 'Fetch this list again') +
+            actionTile('odretry', T('action.tryAgain'), T('hint.fetchList')) +
             (state.od.loaded
-                ? actionTile('odback', 'Back to list', 'Keep the programmes already loaded') : '') +
+                ? actionTile('odback', T('action.backList'), T('hint.keepLoaded')) : '') +
             '</div>' + odAbout();
         setFocus(els.view.querySelector('[data-action="odretry"]'), false);
     }
@@ -606,9 +623,9 @@
         setNav('ondemand');
         ondemandHints();
         els.view.innerHTML =
-            '<p class="note">Loading programmes…</p>' +
+            '<p class="note">' + escapeHtml(T('loading.programmes')) + '</p>' +
             '<div class="grid">' +
-            actionTile('odbacklive', 'Back to Live', 'Leave on demand while it loads') +
+            actionTile('odbacklive', T('action.backLive'), T('hint.leaveLoad')) +
             '</div>' + odAbout();
         setFocus(els.view.querySelector('[data-action="odbacklive"]'), false);
     }
@@ -664,8 +681,7 @@
             if (!programmes.length) {
                 state.od.loaded = false;
                 if (state.screen === 'ondemand') {
-                    renderOndemandProblem('RTP Play\'s programmes page changed, so its list could not be read. ' +
-                        'The app needs an update; try again in case it loaded only partly.');
+                    renderOndemandProblem(T('error.programmesChanged'));
                 }
                 return;
             }
@@ -683,7 +699,7 @@
             state.od.loaded = false;
             state.od.pendingCategory = 'recent';
             if (state.screen === 'ondemand') {
-                renderOndemandProblem('The programme list did not answer. Check the network, then try again.');
+                renderOndemandProblem(T('error.programmesOffline'));
             }
         });
     }
@@ -702,7 +718,7 @@
             return;
         }
 
-        var categories = [{ id: 'recent', label: 'Recent' }].concat(state.od.categories);
+        var categories = [{ id: 'recent', label: T('od.recent') }].concat(state.od.categories);
         // Hide letters with no programme in this list. Twenty-eight chips
         // that mostly open an empty page are worse than no chip at all.
         var present = {};
@@ -715,11 +731,11 @@
         }));
         var visible = RTP.filterByLetter(state.od.programmes, state.od.letter);
         var empty = state.od.letter === 'All'
-            ? 'No programmes in this category right now.'
-            : 'No programmes starting with ' + escapeHtml(state.od.letter) + ' in this list.';
+            ? T('od.emptyAll')
+            : T('od.emptyLetter', { letter: state.od.letter });
         var grid = visible.length
             ? '<div class="grid odgrid">' + visible.map(odProgrammeTile).join('') + '</div>'
-            : '<p class="note">' + empty + '</p>';
+            : '<p class="note">' + escapeHtml(empty) + '</p>';
         els.view.innerHTML =
             '<div class="od">' +
             '<div class="odrail">' + categories.map(odCategoryChip).join('') + '</div>' +
@@ -751,8 +767,8 @@
         var token = ++state.od.token;
         setNav('ondemand');
         ondemandHints();
-        els.view.innerHTML = '<p class="note">Loading programmes…</p>' +
-            '<div class="grid">' + actionTile('odback', 'Back', 'Leave while it loads') + '</div>' + odAbout();
+        els.view.innerHTML = '<p class="note">' + escapeHtml(T('loading.programmes')) + '</p>' +
+            '<div class="grid">' + actionTile('odback', T('action.back'), T('hint.leaveLoad')) + '</div>' + odAbout();
         setFocus(els.view.querySelector('[data-action="odback"]'), false);
         var url = id === 'recent' ? RTP.recentUrl() : RTP.categoryUrl(id);
         bridge.get(url).then(function (html) {
@@ -761,7 +777,7 @@
             if (!programmes.length) {
                 state.od.pendingCategory = id;
                 if (state.screen === 'ondemand') {
-                    renderOndemandProblem('That category came back empty. RTP may be changing that page; try again.');
+                    renderOndemandProblem(T('error.categoryEmpty'));
                 }
                 return;
             }
@@ -775,7 +791,7 @@
             if (token !== state.od.token) return;
             state.od.pendingCategory = id;
             if (state.screen === 'ondemand') {
-                renderOndemandProblem('That category did not answer. Check the network, then try again.');
+                renderOndemandProblem(T('error.categoryOffline'));
             }
         });
     }
@@ -798,14 +814,14 @@
         els.view.innerHTML =
             '<p class="note">' + escapeHtml(text) + '</p>' +
             '<div class="grid">' +
-            actionTile('odretryprogramme', 'Try again', 'Fetch this programme once more') +
-            actionTile('odback', 'Back to programmes', 'Choose another programme') +
+            actionTile('odretryprogramme', T('action.tryAgain'), T('hint.fetchProgramme')) +
+            actionTile('odback', T('action.backProgrammes'), T('hint.chooseOther')) +
             '</div>' + odAbout();
         setFocus(els.view.querySelector('[data-action="odretryprogramme"]'), false);
     }
 
     function openProgramme(path) {
-        if (!RTP.isPlayPath(path)) { renderProgrammeProblem('That programme link is not usable.'); return; }
+        if (!RTP.isPlayPath(path)) { renderProgrammeProblem(T('error.programmeLink')); return; }
         var token = ++state.od.token;
         state.od.programmeKey = path;
         state.od.programme = null;
@@ -817,21 +833,22 @@
         els.player.setAttribute('aria-hidden', 'true');
         setNav('ondemand');
         programmeHints();
-        els.view.innerHTML = '<p class="note">Loading programme…</p>' +
-            '<div class="grid">' + actionTile('odback', 'Back to programmes', 'Leave while it loads') + '</div>' + odAbout();
+        els.view.innerHTML = '<p class="note">' + escapeHtml(T('loading.programme')) + '</p>' +
+            '<div class="grid">' + actionTile('odback', T('action.backProgrammes'), T('hint.leaveProgrammeLoad')) +
+            '</div>' + odAbout();
         setFocus(els.view.querySelector('[data-action="odback"]'), false);
         bridge.get(RTP.playUrl(path)).then(function (html) {
             if (token !== state.od.token || state.screen !== 'programme') return;
             var programme = RTP.parseProgramme(html);
             if (!programme.name || !programme.episodes.length) {
-                renderProgrammeProblem('RTP Play\'s programme page changed, so it could not be read.');
+                renderProgrammeProblem(T('error.programmeUnreadable'));
                 return;
             }
             state.od.programme = programme;
             renderProgramme();
         }).catch(function () {
             if (token !== state.od.token || state.screen !== 'programme') return;
-            renderProgrammeProblem('This programme did not answer. Check the network, then try again.');
+            renderProgrammeProblem(T('error.programmeOffline'));
         });
     }
 
@@ -842,12 +859,12 @@
     }
 
     function episodeKindLabel(episode) {
-        return episode.kind === 'audio' ? 'Radio episode' : 'Video episode';
+        return episode.kind === 'audio' ? T('od.radioEpisode') : T('od.videoEpisode');
     }
 
     function episodeRow(episode, programmeName, programmeImage) {
         var kind = episodeKindLabel(episode);
-        var title = episode.title || programmeName || ('Episode ' + (episode.date || ''));
+        var title = episode.title || programmeName || T('od.episodeFallback', { date: episode.date || '' });
         var date = episode.date || '';
         var image = episode.image || programmeImage || '';
         return '<div class="eprow" data-focus data-odeepisode="' + escapeHtml(episode.path) + '" role="button">' +
@@ -861,16 +878,14 @@
     function episodeCountText(programme) {
         var loaded = programme.episodes.length;
         var total = programme.total;
-        if (!total) return 'Showing ' + loaded + ' episode' + (loaded === 1 ? '' : 's');
-        if (loaded >= total) return total + ' episode' + (total === 1 ? '' : 's') + ' available';
-        return 'Showing ' + loaded + ' of ' + total + ' episodes';
+        if (!total) return T('od.showingCount', { loaded: loaded });
+        if (loaded >= total) return T('od.available', { total: total });
+        return T('od.showing', { loaded: loaded, total: total });
     }
 
     function moreEpisodesTile() {
-        var title = state.od.moreBusy ? 'Loading older episodes…' : 'Load older episodes';
-        var hint = state.od.moreError
-            ? 'That page did not answer. Try again.'
-            : 'Add the next page of this season';
+        var title = state.od.moreBusy ? T('loading.older') : T('od.loadOlder');
+        var hint = state.od.moreError ? T('od.pageError') : T('od.addPage');
         return '<div class="tile action" data-focus data-odmore="1" role="button">' +
             '<div class="cname">' + escapeHtml(title) + '</div>' +
             '<div class="hintline">' + escapeHtml(hint) + '</div></div>';
@@ -878,7 +893,7 @@
 
     function renderProgramme() {
         var programme = state.od.programme;
-        if (!programme) { renderProgrammeProblem('No programme is loaded.'); return; }
+        if (!programme) { renderProgrammeProblem(T('error.noProgramme')); return; }
         state.screen = 'programme';
         stopPlayback();
         els.player.classList.remove('on');
@@ -907,10 +922,10 @@
             '<p class="note">' + escapeHtml(episodeCountText(programme)) + '</p></div></div>' +
             seasons +
             (rows ? '<div class="episodes">' + rows + '</div>'
-                : '<p class="note">No episodes are available right now.</p>') +
+                : '<p class="note">' + escapeHtml(T('od.noEpisodes')) + '</p>') +
             (more ? '<div class="grid">' + more + '</div>' : '') +
             '<div class="grid">' +
-            actionTile('odback', 'Back to programmes', 'Choose another programme') + '</div>' +
+            actionTile('odback', T('action.backProgrammes'), T('hint.chooseOther')) + '</div>' +
             odAbout();
 
         var keep = state.od.episodeKey &&
@@ -1050,9 +1065,9 @@
         // Last line of defence: the player never loads a host RTP's page did
         // not own, even if a future parser path missed the check.
         if (!RTP.isStreamUrl(url)) {
-            showMessage('The stream host changed', {
+            showMessage(T('error.streamHost'), {
                 retry: false,
-                backText: state.playerKind === 'ondemand' ? 'Back to programme' : 'Back'
+                backText: state.playerKind === 'ondemand' ? T('back.programme') : T('back.back')
             });
             messageHints();
             return;
@@ -1176,27 +1191,27 @@
 
     function unavailable() {
         stopPlayback();
-        showMessage('This channel is not available right now', {
-            detail: 'RTP\'s feed did not answer. Try again, or pick another channel with B.'
+        showMessage(T('error.channelUnavailable'), {
+            detail: T('error.channelUnavailableDetail')
         });
         messageHints();
     }
 
     function episodeUnavailable() {
         stopPlayback();
-        showMessage('This episode is not available right now', {
-            backText: 'Back to programme',
-            detail: 'RTP\'s feed did not answer. Try again, or pick another episode with B.'
+        showMessage(T('error.episodeUnavailable'), {
+            backText: T('back.programme'),
+            detail: T('error.episodeUnavailableDetail')
         });
         messageHints();
     }
 
     function protectedPlayback() {
         stopPlayback();
-        showMessage('This one needs protected playback, not supported yet', {
+        showMessage(T('error.protected'), {
             retry: false,
-            backText: 'Back to programme',
-            detail: 'RTP uses Widevine or FairPlay for this episode. This app plays the clear episodes for now.'
+            backText: T('back.programme'),
+            detail: T('error.protectedDetail')
         });
         messageHints();
     }
@@ -1210,7 +1225,7 @@
         var retry = els.pmessage.querySelector('[data-paction="retry"]');
         var back = els.pmessage.querySelector('[data-paction="back"]');
         if (retry) retry.style.display = options.retry === false ? 'none' : '';
-        if (back) back.textContent = options.backText || 'Back';
+        if (back) back.textContent = options.backText || T('back.back');
         setFocus(options.retry === false ? back : retry, false);
         setOverlay(false);
     }
@@ -1229,7 +1244,7 @@
         var programme = state.od.programme;
         state.playerEpisode = {
             path: path,
-            title: (programme && programme.name) || 'Episode',
+            title: (programme && programme.name) || T('od.episode'),
             programme: (programme && programme.name) || '',
             mediaType: ''
         };
@@ -1241,7 +1256,7 @@
         playerHints();
         stopPlayback();
         clearFocus();
-        showMessage('Loading episode…', { retry: false, backText: 'Back' });
+        showMessage(T('loading.episode'), { retry: false, backText: T('back.back') });
         messageHints();
 
         bridge.get(RTP.playUrl(path)).then(function (html) {
@@ -1249,24 +1264,24 @@
             var episode = RTP.parseEpisode(html);
             state.playerEpisode = {
                 path: path,
-                title: episode.episodeTitle || episode.name || (programme && programme.name) || 'Episode',
+                title: episode.episodeTitle || episode.name || (programme && programme.name) || T('od.episode'),
                 programme: (programme && programme.name) || episode.programmeTitle || '',
                 date: episode.episodeDate || '',
                 mediaType: episode.mediaType
             };
             if (episode.drm) { protectedPlayback(); return; }
             if (episode.hostBlocked) {
-                showMessage('The stream host changed', {
+                showMessage(T('error.streamHost'), {
                     retry: false,
-                    backText: 'Back to programme',
-                    detail: 'RTP sent this episode from a host the app will not load.'
+                    backText: T('back.programme'),
+                    detail: T('error.streamHostDetail')
                 });
                 messageHints();
                 return;
             }
             if (!episode.hls) { episodeUnavailable(); return; }
             if (!RTP.isStreamUrl(episode.hls)) {
-                showMessage('The stream host changed', { retry: false, backText: 'Back to programme' });
+                showMessage(T('error.streamHost'), { retry: false, backText: T('back.programme') });
                 messageHints();
                 return;
             }
@@ -1301,7 +1316,7 @@
             var bits = [];
             if (episode.programme && episode.programme !== episode.title) bits.push(episode.programme);
             if (episode.date) bits.push(episode.date);
-            if (state.videoStarted && els.video.paused && !els.video.ended) bits.push('Paused');
+            if (state.videoStarted && els.video.paused && !els.video.ended) bits.push(T('player.paused'));
             bits.push(ondemandPosition());
             els.pnext.textContent = bits.join(' · ');
             return;
@@ -1313,12 +1328,12 @@
             var next = RTP.nowNext(cached.guide.programmes, new Date());
             els.pnow.textContent = channel.name + (next.now ? ' · ' + next.now.name : '');
             els.pnext.textContent = next.next
-                ? 'Next ' + timeText(next.next.start) + ' · ' + next.next.name
+                ? T('live.next') + ' ' + timeText(next.next.start) + ' · ' + next.next.name
                 : '';
             return;
         }
         els.pnow.textContent = channel.name;
-        els.pnext.textContent = channel.kind === 'radio' ? 'Live radio' : 'Live';
+        els.pnext.textContent = channel.kind === 'radio' ? T('player.liveRadio') : T('player.live');
         if (RTP.hasGuide(channel.key)) {
             var token = state.playerToken;
             loadGuide(channel.key, 0).then(function (guide) {
@@ -1493,8 +1508,9 @@
     }
 
     function boot() {
-        setHints([['←↑↓→', 'Move'], ['A / Enter', 'Watch']]);
-        els.view.innerHTML = '<p class="note">Loading channels…</p>';
+        applyStaticText();
+        setHints([['←↑↓→', T('hint.move')], ['A / Enter', T('hint.watch')]]);
+        els.view.innerHTML = '<p class="note">' + escapeHtml(T('loading.channels')) + '</p>';
         bridge.get(RTP.ORIGIN + '/play/direto').then(function (html) {
             var channels = RTP.parseChannels(html);
             // An answer with no channels is a changed page, not a network
