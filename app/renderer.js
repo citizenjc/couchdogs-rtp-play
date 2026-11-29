@@ -556,12 +556,30 @@
             escapeHtml(letter) + '</div>';
     }
 
+    function currentCategoryLabel() {
+        if (state.od.category === 'recent') return 'Recent';
+        var found = state.od.categories.filter(function (category) {
+            return category.id === state.od.category;
+        })[0];
+        return found ? found.label : '';
+    }
+
+    // One rule for every tile: the season when the card names one, otherwise
+    // its date, otherwise the category. Never a generic "On demand".
+    function programmeSubtitle(programme) {
+        var date = String(programme.date || '').trim();
+        if (/^temporada\b/i.test(date)) return date.charAt(0).toUpperCase() + date.slice(1);
+        if (date) return date;
+        return currentCategoryLabel() || (programme.kind === 'audio' ? 'Radio' : '');
+    }
+
     function odProgrammeTile(programme) {
+        var subtitle = programmeSubtitle(programme);
         return '<div class="ptile" data-focus data-odprogramme="' + escapeHtml(programme.path) + '" role="button">' +
             '<div class="poster">' + (programme.image
                 ? '<img src="' + escapeHtml(programme.image) + '" alt="">' : '') + '</div>' +
             '<div class="cname">' + escapeHtml(programme.name) + '</div>' +
-            '<div class="next">' + escapeHtml(programme.date || (programme.kind === 'audio' ? 'Radio' : 'On demand')) + '</div>' +
+            (subtitle ? '<div class="next">' + escapeHtml(subtitle) + '</div>' : '') +
             '</div>';
     }
 
