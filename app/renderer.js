@@ -411,7 +411,7 @@
     }
 
     function guideHints() {
-        setHints([['A / Enter', T('hint.guideOpen')], ['← →', T('hint.day')], ['↑ ↓', T('hint.channel')], ['LB / RB', T('hint.page')], ['B / Esc', T('hint.live')]]);
+        setHints([['A', T('hint.guideOpen')], ['←↑↓→', T('hint.move')], ['LB / RB', T('hint.page')], ['B', T('hint.live')]]);
     }
 
     function playerHints() {
