@@ -225,8 +225,8 @@
         if (node.dataset.action === 'retry') { boot(); return; }
         if (node.dataset.action === 'odretry') { retryOndemand(); return; }
         if (node.dataset.action === 'odretryprogramme') { openProgramme(state.od.programmeKey); return; }
-        if (node.dataset.action === 'odback') { renderOndemand(); return; }
-        if (node.dataset.action === 'odbacklive') { renderLive(); return; }
+        if (node.dataset.action === 'odback') { cancelOndemandWait(); renderOndemand(); return; }
+        if (node.dataset.action === 'odbacklive') { cancelOndemandWait(); renderLive(); return; }
         if (node.dataset.odcat !== undefined) { selectOdCategory(node.dataset.odcat); return; }
         if (node.dataset.odletter !== undefined) { selectOdLetter(node.dataset.odletter); return; }
         if (node.dataset.odseason !== undefined) {
@@ -309,6 +309,7 @@
 
     function renderLive() {
         state.screen = 'live';
+        cancelOndemandWait();
         stopPlayback();
         els.player.classList.remove('on');
         els.player.setAttribute('aria-hidden', 'true');
@@ -412,6 +413,7 @@
 
     function renderGuide() {
         state.screen = 'guide';
+        cancelOndemandWait();
         stopPlayback();
         els.player.classList.remove('on');
         els.player.setAttribute('aria-hidden', 'true');
@@ -604,6 +606,16 @@
         // nothing in it. Do not make it permanent for the session.
         if (!programmes.length) return;
         state.od.cache[id] = { programmes: programmes, at: Date.now() };
+    }
+
+    // Leaving a list request behind means its answer must not paint over the
+    // screen the viewer chose next. Bumping the token also releases a loading
+    // flag that a cancelled request would otherwise leave set.
+    function cancelOndemandWait() {
+        state.od.token++;
+        state.od.loading = false;
+        state.od.pendingCategory = '';
+        state.od.moreBusy = false;
     }
 
     function retryOndemand() {
@@ -1302,8 +1314,8 @@
 
     function back() {
         if (state.screen === 'player') { leavePlayer(); return; }
-        if (state.screen === 'programme') { renderOndemand(); return; }
-        if (state.screen === 'ondemand') { renderLive(); return; }
+        if (state.screen === 'programme') { cancelOndemandWait(); renderOndemand(); return; }
+        if (state.screen === 'ondemand') { cancelOndemandWait(); renderLive(); return; }
         if (state.screen === 'guide') { renderLive(); return; }
         // On Live, B does nothing; the home list is where Back would go.
     }
