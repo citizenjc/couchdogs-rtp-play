@@ -85,7 +85,7 @@ point `PLAYWRIGHT_CORE` and `CHROMIUM` at them), each driving the real app
 through a fake bridge that answers from the fixtures:
 
 ```bash
-for c in back-chip tabs focus-clip paging guide; do node scripts/browser/$c.js; done
+for c in back-chip tabs focus-clip paging guide az; do node scripts/browser/$c.js; done
 SMOOTH=1 node scripts/browser/focus-clip.js   # with smooth scrolling on
 REQUEST_COUNTER=/tmp/n node scripts/browser/live-coverage.js Palco Saúde   # real rtp.pt, a few dozen requests
 ```
@@ -153,8 +153,10 @@ the stream URL and the DRM flag live there. A listing is paged: the HTML page is
 is empty, asked with the `X-Requested-With` header the site's own script
 sends (a plain request gets an empty body). Page numbers are the offset, so a
 page does not need the one before it. The A-Z index is the same listing with
-`listtype=az`, sorted by title with punctuation first; a letter loads pages
-until it arrives. Séries, Desporto, DOCS, ZigZag and Palco are hub pages whose
+`listtype=az`, sorted by title with punctuation first; a letter is found by
+bisecting page numbers (the page number is an offset, so about a dozen
+requests reach any letter), and the list is then a window of pages that grows
+downwards and upwards as focus nears either end. Séries, Desporto, DOCS, ZigZag and Palco are hub pages whose
 rows ("shelves") are listed in a script (`homepageShelfs`) and fetched one
 request each from `/play/shelf/<type>?...`. Programmes RTP has moved redirect
 (ZigZag ones live under `/play/zigzag/p<id>/`): the main process follows up to

@@ -144,3 +144,13 @@ test('the watch-again address must be an https rtp.pt play episode', () => {
     // The guide's own programme id is not a Play id: the guide URL is not used.
     assert.equal(RTP.watchAgainPath('https://www.rtp.pt/programa/tv/p48335'), '');
 });
+
+test('a page before the first goes in front, in its own order, without repeating', () => {
+    const list = [];
+    const seen = {};
+    const card = (n) => ({ id: 'p' + n, path: '/play/p' + n + '/prog-' + n, name: 'Prog ' + n, date: '' });
+    RTP.addProgrammes(list, seen, [card(3), card(4)]);
+    const added = RTP.prependProgrammes(list, seen, [card(1), card(2), card(3)]);
+    assert.deepEqual(added.map((c) => c.id), ['p1', 'p2']);
+    assert.deepEqual(list.map((c) => c.id), ['p1', 'p2', 'p3', 'p4']);
+});

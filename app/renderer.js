@@ -1144,6 +1144,8 @@
         listing.lastId = page.lastId;
         listing.category = page.category;
         listing.listType = page.listType;
+        listing.stamp0 = page.lastId;
+        listing.pageStart = 1;
         var added = RTP.addProgrammes(listing.programmes, listing.seen, page.cards);
         if (!page.cards.length) listing.done = true;
         return Promise.resolve(added);
@@ -1405,11 +1407,17 @@
     function maybeLoadMore() {
         if (state.screen !== 'ondemand' || !state.focused) return;
         var listing = currentListing();
-        if (!listing || listing.done || listing.busy || listing.error) return;
+        if (!listing || listing.busy || listing.error) return;
         var tiles = gridTiles();
         var index = tiles.indexOf(state.focused);
         if (index < 0) return;
-        var rowsBelow = Math.floor((tiles.length - 1 - index) / gridColumns(tiles));
+        var columns = gridColumns(tiles);
+        if (listing.id === 'az' && listing.pageStart > 1 && Math.floor(index / columns) <= 1) {
+            loadPreviousAz(listing);
+            return;
+        }
+        if (listing.done) return;
+        var rowsBelow = Math.floor((tiles.length - 1 - index) / columns);
         if (rowsBelow <= 1) loadMoreList();
     }
 
@@ -1475,8 +1483,74 @@
         });
     }
 
-    // A-Z letters jump: pages are fetched until the letter (or a later one)
-    // shows up, then focus lands on its first programme.
+    // ----- A-Z ---------------------------------------------------------------
+    //
+    // RTP's A-Z index is a long listing sorted by title. Its page number is an
+    // offset, so a letter is found by bisecting page numbers (a dozen requests
+    // at most), not by loading every page before it. The list then holds a
+    // window of pages: more load below as focus nears the end and above as it
+    // nears the start.
+
+    function azRank(card) {
+        return LETTER_RANK.indexOf(RTP.letterOf((card && card.listTitle) || ''));
+    }
+
+    // The cards of one A-Z page, cached (page 1 is the page itself).
+    function azPage(listing, page) {
+        listing.azCache = listing.azCache || {};
+        if (listing.azCache[page]) return Promise.resolve(listing.azCache[page]);
+        var url = page === 1 ? listing.url
+            : RTP.listingPageUrl({ category: '', listType: 'az', lastId: listing.stamp0 || '', endpoint: '' }, page);
+        return bridge.get(url).then(function (html) {
+            var cards = RTP.parseListing(html).cards;
+            listing.azCache[page] = cards;
+            return cards;
+        });
+    }
+
+    // The first page whose last card is at or past the letter; a letter past
+    // the end gives the last page with cards.
+    function findAzPage(listing, rank) {
+        var end = 2;
+        function grow() {
+            return azPage(listing, end).then(function (cards) {
+                if (cards.length && end < 4096) { end *= 2; return grow(); }
+                return end;
+            });
+        }
+        return grow().then(function (empty) {
+            var low = 1;
+            var high = empty;
+            function step() {
+                if (low >= high) return Promise.resolve(low);
+                var mid = Math.floor((low + high) / 2);
+                return azPage(listing, mid).then(function (cards) {
+                    if (!cards.length || azRank(cards[cards.length - 1]) >= rank) high = mid;
+                    else low = mid + 1;
+                    return step();
+                });
+            }
+            return step();
+        }).then(function (page) {
+            return azPage(listing, page).then(function (cards) { return cards.length ? page : Math.max(1, page - 1); });
+        });
+    }
+
+    function rebuildAz(listing, page) {
+        var from = Math.max(1, page - 1);
+        return azPage(listing, from).then(function (first) {
+            return (page > from ? azPage(listing, page) : Promise.resolve([])).then(function (second) {
+                listing.programmes.length = 0;
+                listing.seen = {};
+                RTP.addProgrammes(listing.programmes, listing.seen, first.concat(second));
+                listing.pageStart = from;
+                listing.page = Math.max(from, page);
+                listing.done = false;
+                listing.error = false;
+            });
+        });
+    }
+
     function jumpToLetter(letter) {
         var listing = currentListing();
         if (!listing) return;
@@ -1485,31 +1559,54 @@
         function firstWith() {
             var programmes = state.od.programmes;
             for (var i = 0; i < programmes.length; i++) {
-                if (LETTER_RANK.indexOf(RTP.letterOf(programmes[i].listTitle || '')) >= rank) return i;
+                if (azRank(programmes[i]) >= rank) return i;
             }
             return -1;
         }
         function land() {
             var index = firstWith();
-            var tiles = gridTiles();
-            var tile = tiles[index >= 0 ? index : tiles.length - 1];
-            Array.prototype.forEach.call(els.view.querySelectorAll('.letter'), function (chip) {
-                chip.classList.toggle('sel', chip.dataset.odletter === letter);
-            });
-            if (tile) setFocus(tile);
+            var programmes = state.od.programmes;
+            var target = programmes[index >= 0 ? index : programmes.length - 1];
+            state.od.programmeKey = target ? target.path : '';
             listing.jumping = false;
+            renderOndemand();
         }
-        if (firstWith() >= 0 || listing.done) { land(); return; }
+        // Already in the window: the loaded part starts at or before the
+        // letter and holds it (or RTP has no more).
+        var startsBefore = (listing.pageStart || 1) <= 1 || azRank(state.od.programmes[0]) <= rank;
+        if (startsBefore && (firstWith() >= 0 || listing.done)) { land(); return; }
         if (listing.jumping) return;
         listing.jumping = true;
         showToast(T('od.findingLetter', { letter: letter }), 2500);
-        (function more() {
-            loadMoreList(function () { return firstWith() >= 0; }).then(function () {
-                if (state.screen !== 'ondemand' || currentListing() !== listing) { listing.jumping = false; return; }
-                if (firstWith() >= 0 || listing.done || listing.error) { land(); return; }
-                more();
-            });
-        })();
+        findAzPage(listing, rank).then(function (page) {
+            return rebuildAz(listing, page);
+        }).then(function () {
+            if (state.screen !== 'ondemand' || currentListing() !== listing) { listing.jumping = false; return; }
+            land();
+        }).catch(function () {
+            listing.jumping = false;
+            showToast(T('od.moreError'), 3000);
+        });
+    }
+
+    // Above the window: the page before the first one, put in front without
+    // moving the card the viewer is on.
+    function loadPreviousAz(listing) {
+        if (listing.busy || !listing.pageStart || listing.pageStart <= 1) return;
+        listing.busy = true;
+        azPage(listing, listing.pageStart - 1).then(function (cards) {
+            listing.busy = false;
+            listing.pageStart--;
+            var added = RTP.prependProgrammes(listing.programmes, listing.seen, cards);
+            if (state.screen !== 'ondemand' || currentListing() !== listing) return;
+            var grid = els.view.querySelector('.odgrid');
+            if (!grid || !added.length) { maybeLoadMore(); return; }
+            var anchor = state.focused && grid.contains(state.focused) ? state.focused : null;
+            var before = anchor ? anchor.getBoundingClientRect().top : 0;
+            grid.insertAdjacentHTML('afterbegin', added.map(odProgrammeTile).join(''));
+            if (anchor) grid.scrollTop += anchor.getBoundingClientRect().top - before;
+            maybeLoadMore();
+        }).catch(function () { listing.busy = false; });
     }
 
     function selectOdLetter(letter) {

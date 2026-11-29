@@ -33,6 +33,24 @@ function longListing() {
     return html.replace(cards[cards.length - 1], cards[cards.length - 1] + extraCards);
 }
 
+// A synthetic A-Z index of 60 pages of 12 programmes, sorted by title the way
+// RTP's is: the first 24 start with a symbol, then 27 for each letter.
+function azPage(n) {
+    if (n > 60) return '';
+    let html = '';
+    for (let i = 0; i < 12; i++) {
+        const g = (n - 1) * 12 + i;
+        const letter = g < 24 ? '#' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.min(25, Math.floor((g - 24) / 27))];
+        const title = letter + ' Prog ' + g;
+        const slug = letter.replace('#', 'x').toLowerCase() + '-prog-' + g;
+        html += '<article class="col-xs-6 episode-article"><a href="/play/p' + (9000 + g) + '/e' + (5000 + g) + '/' + slug +
+            '" title="Aceder a ' + title + '" class="episode-item"><p class="episode-title"> ' + title +
+            '</p><div class="episode-date"></div></a></article>';
+    }
+    const script = n === 1 ? "<script>RTPPLAY.currentHPListCategory = ''; RTPPLAY.currentHPList = 'az'; RTPPLAY.startPage.programsPage();</script>" : '';
+    return '<main id="main"><div id="listProgramsContent">' + html + "<div class='last_id sr-only'>" + (700000 - n) + '</div></div></main>' + script;
+}
+
 // extra: { url: text | (url) => text } checked first.
 function make(extra) {
     return function route(url) {
@@ -43,6 +61,7 @@ function make(extra) {
         if (paged) {
             const q = new URLSearchParams(paged[2]);
             const page = Number(q.get('page'));
+            if (q.get('listtype') === 'az' && paged[1] === 'bg_l_pg') return azPage(page);
             if (page > 2) return '';
             if (paged[1] === 'bg_l_pd') return fixture('listing-podcasts-2.html');
             return fixture(q.get('listtype') === 'az' ? 'listing-az-2.html' : 'listing-recent-2.html');
@@ -88,4 +107,4 @@ function make(extra) {
     };
 }
 
-module.exports = { make, longListing };
+module.exports = { make, longListing, azPage };

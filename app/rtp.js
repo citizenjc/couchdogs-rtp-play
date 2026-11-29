@@ -663,6 +663,21 @@
         return added;
     }
 
+    // The same for the page before the first one: new programmes go in front,
+    // in their own order. Returns them.
+    function prependProgrammes(list, seen, cards) {
+        var added = [];
+        (cards || []).forEach(function (card) {
+            var key = programmeKey(card);
+            if (seen[key]) return;
+            seen[key] = true;
+            card.season = seasonOf(card.date);
+            added.push(card);
+        });
+        Array.prototype.unshift.apply(list, added);
+        return added;
+    }
+
     // ----- listings and sections ---------------------------------------------
 
     function lastListingId(html) {
@@ -1161,6 +1176,7 @@
         parseCards: parseCards,
         parseProgrammes: parseProgrammes,
         addProgrammes: addProgrammes,
+        prependProgrammes: prependProgrammes,
         parseListing: parseListing,
         listingPageUrl: listingPageUrl,
         azUrl: azUrl,
