@@ -406,6 +406,15 @@
         return new Date((date ? date.getTime() : Date.now()) + days * 86400000);
     }
 
+    // RTP's guide day changes at 06:00 Lisbon, not midnight: the 29th page
+    // starts at 06:00 on the 29th and carries on past midnight into the 30th.
+    // Before 06:00 the current broadcast day is still yesterday's page.
+    function broadcastDate(date) {
+        var at = date instanceof Date ? date : new Date(date || Date.now());
+        var p = lisbonParts(at);
+        return p.hour < 6 ? addDays(at, -1) : at;
+    }
+
     function dayLabel(offset, date) {
         if (offset === 0) return 'Today';
         if (offset === 1) return 'Tomorrow';
@@ -976,6 +985,7 @@
         lisbonToDate: lisbonToDate,
         lisbonNow: lisbonNow,
         addDays: addDays,
+        broadcastDate: broadcastDate,
         dayLabel: dayLabel,
         isPlayPath: isPlayPath,
         playUrl: playUrl,

@@ -40,7 +40,8 @@
                 }
                 if (!file && url.indexOf('/EPG/json/') >= 0) {
                     var id = Number((/\/tv\/(\d+)\//.exec(url) || [])[1]);
-                    if (id === 1) file = 'test/fixtures/epg-rtp1.json';
+                    if (id === 1) file = url.indexOf('/29-11-2026/') >= 0 ?
+                        'test/fixtures/epg-rtp1-late.json' : 'test/fixtures/epg-rtp1.json';
                     if (id === 3) file = 'test/fixtures/epg-rtpacores.json';
                 }
                 if (!file) return Promise.reject(new Error('demo: no fixture for ' + url));
@@ -73,6 +74,7 @@
         guideProgrammes: [],
         guideDetail: null,
         guideFocusIndex: null,
+        guideFocusNow: false,
         channelIndex: 0,
         playerChannel: null,
         playerToken: 0,
@@ -506,7 +508,7 @@
     }
 
     function todayKey() {
-        return RTP.datePath(new Date());
+        return RTP.datePath(RTP.broadcastDate(new Date()));
     }
 
     function hydrateLiveGuides() {
@@ -568,11 +570,12 @@
         if (offset === 1) return T('day.tomorrow');
         return new Intl.DateTimeFormat('pt-PT', {
             timeZone: 'Europe/Lisbon', weekday: 'short', day: 'numeric', month: 'numeric'
-        }).format(RTP.addDays(new Date(), offset));
+        }).format(RTP.addDays(RTP.broadcastDate(new Date()), offset));
     }
 
     function renderGuide() {
         state.screen = 'guide';
+        state.guideFocusNow = true;
         cancelOndemandWait();
         stopPlayback();
         els.player.classList.remove('on');
@@ -609,6 +612,7 @@
     function selectGuideChannel(key) {
         state.guideKey = key;
         state.guideFocusIndex = null;
+        state.guideFocusNow = false;
         Array.prototype.forEach.call(els.view.querySelectorAll('.chan[data-guide-key]'), function (row) {
             row.classList.toggle('sel', row.dataset.guideKey === key);
         });
@@ -618,6 +622,7 @@
     function setGuideDay(offset) {
         state.guideDay = offset;
         state.guideFocusIndex = null;
+        state.guideFocusNow = false;
         Array.prototype.forEach.call(els.view.querySelectorAll('[data-day]'), function (chip) {
             chip.classList.toggle('sel', Number(chip.dataset.day) === offset);
         });
@@ -625,7 +630,7 @@
     }
 
     function loadGuide(key, offset) {
-        var day = RTP.addDays(new Date(), offset);
+        var day = RTP.addDays(RTP.broadcastDate(new Date()), offset);
         var dateKey = RTP.datePath(day);
         var cacheKey = key + '|' + dateKey;
         if (state.guideCache.has(cacheKey)) return Promise.resolve(state.guideCache.get(cacheKey));
@@ -658,7 +663,6 @@
     }
 
     function guideProgrammeIsNow(programme) {
-        if (programme.current) return true;
         var next = RTP.nowNext(state.guideProgrammes, new Date());
         return programme === next.now;
     }
@@ -721,7 +725,7 @@
             }
             var next = RTP.nowNext(guide.programmes, new Date());
             panel.innerHTML = guide.programmes.map(function (programme, index) {
-                var current = programme === next.now || !!programme.current;
+                var current = programme === next.now;
                 return '<div class="prow' + (current ? ' current' : '') +
                     '" data-focus data-region="programmes" data-guide-key="' + escapeHtml(key) +
                     '" data-guide-programme="' + index + '"' +
@@ -733,7 +737,9 @@
                     '</div></div>';
             }).join('');
             var focusIndex = state.guideFocusIndex;
+            var focusNow = state.guideFocusNow;
             state.guideFocusIndex = null;
+            state.guideFocusNow = false;
             if (focusIndex != null) {
                 var rows = panel.querySelectorAll('.prow');
                 if (rows[focusIndex]) {
@@ -741,6 +747,8 @@
                 } else {
                     recoverGuideFocus(panel, hadFocus);
                 }
+            } else if (focusNow && panel.querySelector('.prow.current')) {
+                setFocus(panel.querySelector('.prow.current'));
             } else {
                 var current = panel.querySelector('.prow.current');
                 if (current) {

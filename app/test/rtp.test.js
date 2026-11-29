@@ -129,6 +129,24 @@ test('the guide JSON sorts its day parts and links each end to the next start', 
     assert.ok(guide.programmes.some((p) => p.current));
 });
 
+test('the broadcast day is yesterday before 06:00 Lisbon', () => {
+    const late = new Date('2026-11-29T01:42:00Z');
+    const morning = new Date('2026-11-29T06:00:00Z');
+
+    assert.equal(RTP.datePath(RTP.broadcastDate(late)), '28-11-2026');
+    assert.equal(RTP.datePath(RTP.broadcastDate(morning)), '29-11-2026');
+});
+
+test('a late-night guide finds the programme across midnight', () => {
+    const guide = RTP.parseEpg(fixture('epg-rtp1-late.json'));
+    const at = new Date('2026-11-30T01:42:00Z');
+    const now = RTP.nowNext(guide.programmes, at);
+
+    assert.ok(guide.programmes.some((p) => p.current && p.name === '24 Horas'));
+    assert.equal(now.now.name, 'Silêncio');
+    assert.equal(now.next.name, 'Terra Europa');
+});
+
 test('the guide decodes HTML entities in names', () => {
     const guide = RTP.parseEpg(fixture('epg-rtpacores.json'));
     assert.equal(guide.name, 'RTP Açores');
