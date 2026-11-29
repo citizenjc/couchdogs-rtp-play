@@ -301,7 +301,9 @@ main, .rail, .programmes, .odrail, .odgrid {
     outline: .5vh solid transparent;
     transition: outline-color .12s, transform .12s;
 }
-.prow.current { outline: .3vh solid var(--focus); }
+/* On air: an orange bar on the left and an orange time, never an outline,
+   which is the focus ring's alone (two outlined rows read as two selections). */
+.prow.current { box-shadow: inset .6vh 0 0 var(--focus); }
 .prow.focus { outline-color: var(--focus); transform: scale(1.01); }
 .prow .ptime { color: var(--dim); font: 700 2vh Quicksand, system-ui, sans-serif; }
 .prow.current .ptime { color: var(--focus); }

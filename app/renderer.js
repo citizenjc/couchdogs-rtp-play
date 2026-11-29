@@ -694,9 +694,15 @@
     function guideDayLabel(offset) {
         if (offset === 0) return T('day.today');
         if (offset === -1) return T('day.yesterday');
-        return new Intl.DateTimeFormat('pt-PT', {
-            timeZone: 'Europe/Lisbon', weekday: 'short', day: 'numeric', month: 'numeric'
-        }).format(RTP.addDays(RTP.broadcastDate(new Date()), offset));
+        // pt-PT's "short" weekday is the whole word ("segunda, 30/11"), which a
+        // chip cuts short; the first three letters ("seg 30/11") always fit.
+        var parts = {};
+        new Intl.DateTimeFormat('pt-PT', {
+            timeZone: 'Europe/Lisbon', weekday: 'long', day: 'numeric', month: 'numeric'
+        }).formatToParts(RTP.addDays(RTP.broadcastDate(new Date()), offset)).forEach(function (part) {
+            parts[part.type] = part.value;
+        });
+        return parts.weekday.slice(0, 3) + ' ' + parts.day + '/' + parts.month;
     }
 
     function dayOffsets() {
