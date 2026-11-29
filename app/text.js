@@ -49,6 +49,7 @@
         'loading.programmes': 'A carregar os programas…',
         'loading.programme': 'A carregar o programa…',
         'loading.episode': 'A carregar o episódio…',
+        'loading.more': 'A carregar mais…',
         'loading.older': 'A carregar episódios mais antigos…',
 
         'error.channelsOffline': 'A lista de canais não respondeu. Verifique a rede e tente novamente.',
@@ -89,6 +90,10 @@
 
         'od.heading': 'Programas',
         'od.recent': 'Recentes',
+        'od.az': 'A-Z',
+        'od.categoryOf': '{label} (programas)',
+        'od.moreError': 'Não foi possível carregar mais. Tente novamente.',
+        'od.findingLetter': 'A procurar a letra {letter}…',
         'od.all': 'Tudo',
         'od.emptyAll': 'Não há programas nesta categoria de momento.',
         'od.emptyLetter': 'Não há programas começados por {letter} nesta lista.',

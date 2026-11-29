@@ -1,0 +1,125 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const RTP = require('../rtp.js');
+
+function fixture(name) {
+    return fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
+}
+
+test('a ZigZag path is a play path and keeps its prefix on the programme', () => {
+    assert.equal(RTP.isPlayPath('/play/zigzag/p12588/e970917/dinoster-os-herois-quanticos'), true);
+    assert.equal(RTP.isPlayPath('/play/zigzag/p12588'), true);
+    assert.equal(RTP.isPlayPath('/play/zigzag/../p1'), false);
+    assert.equal(RTP.isPlayPath('/play/other/p12588/x'), false);
+    const html = `<article class="col-xs-6 col-sm-4 col-md-3">
+      <a href="/play/zigzag/p12588/e970917/dinoster-os-herois-quanticos" title="Aceder a Dinoster: Os Heróis Quânticos" class="episode-item ">
+        <img src="https://cdn-images.rtp.pt/EPG/imagens/44860.jpg" alt="Imagem de Dinoster">
+        <h4 class="program-name"> Dinoster: Os Heróis Quânticos</h4><span class="episode-date"></span>
+      </a></article>`;
+    const cards = RTP.parseCards(html);
+    assert.equal(cards.length, 1);
+    assert.equal(cards[0].id, 'p12588');
+    assert.equal(cards[0].path, '/play/zigzag/p12588/dinoster-os-herois-quanticos');
+    assert.equal(cards[0].episodePath, '/play/zigzag/p12588/e970917/dinoster-os-herois-quanticos');
+    assert.equal(RTP.playUrl(cards[0].path), 'https://www.rtp.pt/play/zigzag/p12588/dinoster-os-herois-quanticos');
+});
+
+test('programme cards without an episode (Podcasts) are cards too', () => {
+    const cards = RTP.parseListing(fixture('listing-podcasts.html')).cards;
+    assert.equal(cards.length, 12);
+    assert.equal(cards[0].episodeId, '');
+    assert.equal(cards[0].path, '/play/p7496/noticiario-nacional');
+});
+
+test('a season is shown only when the card names one', () => {
+    assert.equal(RTP.seasonOf('temporada 9'), 'Temporada 9');
+    assert.equal(RTP.seasonOf('Temporada 2026'), 'Temporada 2026');
+    assert.equal(RTP.seasonOf('29 nov. 2026'), '');
+    assert.equal(RTP.seasonOf(''), '');
+    const programmes = RTP.parseProgrammes(fixture('listing-recent.html'));
+    assert.ok(programmes.some((p) => p.season === 'Temporada 1'));
+    assert.ok(programmes.every((p) => p.season === '' || /^Temporada \S+$/.test(p.season)));
+});
+
+test('a listing page gives its cards, the id to continue from and what the page says it is', () => {
+    const recent = RTP.parseListing(fixture('listing-recent.html'));
+    assert.equal(recent.lastId, '970617');
+    assert.equal(recent.category, '');
+    assert.equal(recent.listType, 'recent');
+    const desporto = RTP.parseListing(fixture('listing-desporto.html'));
+    assert.equal(desporto.category, '5');
+    const az = RTP.parseListing(fixture('listing-az.html'));
+    assert.equal(az.listType, 'az');
+    assert.equal(az.lastId, '764810');
+    // A later page is a fragment: no script, last id only.
+    const next = RTP.parseListing(fixture('listing-recent-2.html'));
+    assert.equal(next.cards.length, 12);
+    assert.equal(next.lastId, '964847');
+});
+
+test('the next page is asked for the way the site asks, and nothing else is built', () => {
+    const listing = { category: '5', listType: 'recent', lastId: '970165' };
+    assert.equal(RTP.listingPageUrl(listing, 2),
+        'https://www.rtp.pt/play/bg_l_pg/?stamp=970165&listDate=&listQuery=&listProgram=&listcategory=5' +
+        '&listchannel=&listtype=recent&page=2&type=all&currentItemSelected=0&listbroadcaster=');
+    assert.match(RTP.listingPageUrl({ endpoint: 'podcasts', category: '', listType: 'recent', lastId: '' }, 3),
+        /^https:\/\/www\.rtp\.pt\/play\/bg_l_pd\/\?stamp=&.*&page=3&/);
+    assert.match(RTP.listingPageUrl({ category: '', listType: 'az', lastId: '1' }, 2), /listtype=az&page=2/);
+    assert.equal(RTP.listingPageUrl({ category: '5&x=1', listType: 'recent', lastId: '1' }, 2), '');
+    assert.equal(RTP.listingPageUrl({ category: '', listType: 'recent', lastId: 'a b' }, 2), '');
+    assert.equal(RTP.listingPageUrl(listing, 1), '');
+});
+
+test('pages add only programmes the list does not have, across pages', () => {
+    const list = [];
+    const seen = {};
+    const first = RTP.addProgrammes(list, seen, RTP.parseListing(fixture('listing-recent.html')).cards);
+    const second = RTP.addProgrammes(list, seen, RTP.parseListing(fixture('listing-recent-2.html')).cards);
+    assert.equal(list.length, first.length + second.length);
+    const again = RTP.addProgrammes(list, seen, RTP.parseListing(fixture('listing-recent-2.html')).cards);
+    assert.equal(again.length, 0);
+    assert.equal(new Set(list.map((p) => p.path)).size, list.length);
+});
+
+test('the A-Z index keeps the card title it is sorted by', () => {
+    const cards = RTP.parseListing(fixture('listing-az.html')).cards;
+    assert.equal(cards[1].listTitle, '"À Espera da Festa" - Especial São João');
+    assert.equal(RTP.letterOf(cards[6].listTitle), '#');
+    const later = RTP.parseListing(fixture('listing-az-2.html')).cards;
+    assert.equal(later[later.length - 1].listTitle, '1 Ano de Guerra na Ucrânia');
+});
+
+test('the site sections are Séries, Desporto, DOCS, ZigZag, Palco and Podcasts', () => {
+    assert.deepEqual(RTP.SECTIONS.map((s) => s.label),
+        ['Séries', 'Desporto', 'DOCS', 'ZigZag', 'Palco', 'Podcasts']);
+    assert.equal(RTP.sectionUrl(RTP.SECTIONS[0]), 'https://www.rtp.pt/play/hub/series');
+    assert.equal(RTP.sectionUrl(RTP.SECTIONS[3]), 'https://www.rtp.pt/play/zigzag/');
+});
+
+test('a hub lists its rows of programmes and asks for each as the site does', () => {
+    const shelves = RTP.parseShelves(fixture('hub-series.html'));
+    assert.ok(shelves.length >= 20);
+    assert.ok(shelves.every((s) => s.type === 'highlights' || s.type === 'most-popular'));
+    assert.ok(shelves.every((s) => !s.params.type));
+    const url = RTP.shelfUrl(shelves[0]);
+    assert.match(url, /^https:\/\/www\.rtp\.pt\/play\/shelf\/highlights\?title=Micro%20S%C3%A9ries&/);
+    assert.match(url, /filtertype=collection_336&key=[0-9a-f]{32}$/);
+    assert.equal(RTP.shelfUrl({ type: 'a/../b', params: {} }), '');
+    assert.deepEqual(RTP.parseShelves('<script>nothing here</script>'), []);
+    assert.deepEqual(RTP.parseShelves('var homepageShelfs = [{broken'), []);
+});
+
+test('a shelf gives programme cards with their image, never an episode id', () => {
+    const cards = RTP.parseShelfProgrammes(fixture('shelf-highlights.html'));
+    assert.equal(cards.length, 5);
+    assert.equal(cards[0].name, 'Além do Silêncio');
+    assert.equal(cards[0].path, '/play/p16407/alem-do-silencio');
+    assert.equal(cards[0].episodeId, '');
+    assert.ok(cards[0].image.startsWith('https://cdn-images.rtp.pt/'));
+    assert.equal(RTP.parseShelfProgrammes(fixture('shelf-most-popular.html')).length, 10);
+});

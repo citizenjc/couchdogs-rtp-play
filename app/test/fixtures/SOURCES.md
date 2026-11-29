@@ -31,3 +31,20 @@ category rail, programme/episode cards or player config the parsers read.
 | `episode-audio.html` | `https://www.rtp.pt/play/p17429/e968781/o-principezinho` (clear MP3) |
 | `episode-clear-inline.html` | `https://www.rtp.pt/play/p9395/e970649/power-players` (inline `hls`) |
 | `episode-hostile.html` | Synthetic: a player config pointing off https RTP (URL-validation test) |
+
+The 0.4.0 listing fixtures were captured on 2026-11-29 with the same user
+agent; the listing pages are trimmed to the category rail, the cards and the
+page's own `RTPPLAY.currentHPList...` script, the XHR fragments are whole.
+
+| File | From |
+|---|---|
+| `listing-recent.html` | `https://www.rtp.pt/play/programas` (all 18 categories, 12 cards) |
+| `listing-recent-2.html` | `https://www.rtp.pt/play/bg_l_pg/?stamp=970617&...&listtype=recent&page=2` |
+| `listing-desporto.html` | `https://www.rtp.pt/play/programas/desporto/canal` (category number 5) |
+| `listing-az.html` | `https://www.rtp.pt/play/programas/tema/canal/a-z` (list type `az`) |
+| `listing-az-2.html` | `https://www.rtp.pt/play/bg_l_pg/?...&listtype=az&page=2` |
+| `listing-podcasts.html` | `https://www.rtp.pt/play/podcasts` (programme cards, no episode) |
+| `listing-podcasts-2.html` | `https://www.rtp.pt/play/bg_l_pd/?...&page=2` |
+| `hub-series.html` | `https://www.rtp.pt/play/hub/series` (trimmed to the heading and `homepageShelfs`) |
+| `shelf-highlights.html` | `https://www.rtp.pt/play/shelf/highlights?...filtertype=collection_336` |
+| `shelf-most-popular.html` | `https://www.rtp.pt/play/shelf/most-popular?...filtertype=videos&category_id=1,6` |

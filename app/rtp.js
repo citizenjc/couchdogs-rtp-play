@@ -431,7 +431,7 @@
     function isPlayPath(path) {
         if (typeof path !== 'string') return false;
         if (path.indexOf('//') !== -1 || path.indexOf('..') !== -1) return false;
-        return /^\/play\/p\d+(?:\/(?:e\d+\/)?[a-z0-9_\-\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]+)?\/?$/i.test(path);
+        return /^\/play\/(?:zigzag\/)?p\d+(?:\/(?:e\d+\/)?[a-z0-9_\-\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]+)?\/?$/i.test(path);
     }
 
     function playUrl(path) {
@@ -527,7 +527,19 @@
         return name || title || '';
     }
 
+    // "temporada 9" on a card is the one place a listing names a season.
+    function seasonOf(date) {
+        var m = /^temporada\s+\S+/i.exec(String(date || '').trim());
+        return m ? m[0].charAt(0).toUpperCase() + m[0].slice(1).toLowerCase() : '';
+    }
+
     function cardTitle(body) {
+        var zigzag = stripTags(firstMatch(body,
+            /<h4\b[^>]*class="[^"]*\bprogram-name\b[^"]*"[^>]*>([\s\S]*?)<\/h4>/i));
+        if (zigzag) return zigzag;
+        var listed = stripTags(firstMatch(body,
+            /<p\b[^>]*class="[^"]*\bepisode-title\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i));
+        if (listed && !/<a\b[^>]*\btitle="/i.test(body)) return listed;
         var podcast = stripTags(firstMatch(body,
             /<p\b[^>]*class="[^"]*\bpodcast-title\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i));
         if (podcast) return podcast;
@@ -551,18 +563,18 @@
     function parseCards(html) {
         var text = html || '';
         var cards = [];
-        var re = /<article\b[^>]*\bclass="[^"]*\bepisode-article\b[^"]*"[^>]*>([\s\S]*?)<\/article>/gi;
+        var re = /<article\b[^>]*>([\s\S]*?)<\/article>/gi;
         var m;
         while ((m = re.exec(text))) {
             var body = m[1];
             var path = decodeEntities(firstMatch(body, /<a\b[^>]*\bhref="([^"]+)"/i));
             if (!isPlayPath(path)) continue;
-            var idMatch = /^\/play\/(p\d+)/i.exec(path);
+            var idMatch = /^\/play\/((?:zigzag\/)?)(p\d+)/i.exec(path);
             var episodeMatch = /\/e(\d+)(?:\/|$)/i.exec(path);
             if (!idMatch) continue;
-            var id = idMatch[1];
+            var id = idMatch[2];
             var slug = slugOf(path);
-            var programmePath = '/play/' + id + (slug ? '/' + slug : '');
+            var programmePath = '/play/' + idMatch[1] + id + (slug ? '/' + slug : '');
             var icon = firstMatch(body, /<i\b[^>]*\bclass="([^"]+)"/i);
             var title = cardTitle(body);
             cards.push({
@@ -572,7 +584,11 @@
                 episodePath: path,
                 name: cardName(path, title),
                 episodeTitle: title,
-                date: stripTags(firstMatch(body, /<div\b[^>]*class="[^"]*\bepisode-date\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i)),
+                // What a listing sorts by (the A-Z index is in this order, the
+                // slug-derived name is not): the card's own title line.
+                listTitle: stripTags(firstMatch(body,
+                    /<p\b[^>]*class="[^"]*\bepisode-title\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i)),
+                date: stripTags(firstMatch(body, /<(?:div|span)\b[^>]*class="[^"]*\bepisode-date\b[^"]*"[^>]*>([\s\S]*?)<\/(?:div|span)>/i)),
                 image: imageUrl(imageSrc(body)),
                 kind: /fa-(?:headphones|volume|music|podcast)/i.test(icon) ? 'audio' : 'video'
             });
@@ -583,7 +599,7 @@
             if (!/\bclass="[^"]*\bvod-audio\b/i.test(attrs)) continue;
             var podcastPath = decodeEntities(firstMatch(attrs, /\bhref="([^"]+)"/i));
             if (!isPlayPath(podcastPath)) continue;
-            var podcastId = /^\/play\/(p\d+)/i.exec(podcastPath);
+            var podcastId = /^\/play\/(?:zigzag\/)?(p\d+)/i.exec(podcastPath);
             var podcastEpisode = /\/e(\d+)(?:\/|$)/i.exec(podcastPath);
             if (!podcastId || !podcastEpisode) continue;
             var podcastBody = m[2];
@@ -614,13 +630,150 @@
     }
 
     function parseProgrammes(html) {
-        var seen = {};
-        return parseCards(html).filter(function (card) {
+        var list = [];
+        addProgrammes(list, {}, parseCards(html));
+        return list;
+    }
+
+    // Adds a page's programmes to a list that holds the earlier pages, skipping
+    // any it already has (a programme with a card on every page, or one per
+    // season). Returns the ones added.
+    function addProgrammes(list, seen, cards) {
+        var added = [];
+        (cards || []).forEach(function (card) {
             var key = programmeKey(card);
-            if (seen[key]) return false;
+            if (seen[key]) return;
             seen[key] = true;
-            return true;
+            card.season = seasonOf(card.date);
+            list.push(card);
+            added.push(card);
         });
+        return added;
+    }
+
+    // ----- listings and sections ---------------------------------------------
+
+    function lastListingId(html) {
+        var re = /class=['"][^'"]*\blast_id\b[^'"]*['"][^>]*>\s*(\d+)/gi;
+        var last = '';
+        var m;
+        while ((m = re.exec(html || ''))) last = m[1];
+        return last;
+    }
+
+    // One page of a listing (the first page is the HTML page itself, the next
+    // ones come from /play/bg_l_pg/): its cards, the id to ask the next page
+    // with, and what the page's own script says the list is (the category's
+    // number, "recent" or "az").
+    function parseListing(html) {
+        var text = html || '';
+        return {
+            cards: parseCards(text),
+            lastId: lastListingId(text),
+            category: firstMatch(text, /RTPPLAY\.currentHPListCategory\s*=\s*'([^']*)'/),
+            listType: firstMatch(text, /RTPPLAY\.currentHPList\s*=\s*'([^']*)'/) || 'recent'
+        };
+    }
+
+    // The URL of page 2, 3, ... of a listing the way the site's own script asks
+    // for it. Page numbers are the offset: the server does not need the pages
+    // before it. "stamp" is the last id the previous page ended on.
+    function listingPageUrl(listing, page) {
+        var category = String((listing && listing.category) || '');
+        var type = String((listing && listing.listType) || 'recent');
+        var n = Number(page);
+        if (!/^\d*$/.test(category) || !/^[a-z]+$/.test(type) || !(n >= 2)) return '';
+        var endpoint = listing && listing.endpoint === 'podcasts' ? 'bg_l_pd' : 'bg_l_pg';
+        var stamp = String((listing && listing.lastId) || '');
+        if (!/^\d*$/.test(stamp)) return '';
+        return ORIGIN + '/play/' + endpoint + '/?stamp=' + stamp + '&listDate=&listQuery=&listProgram=' +
+            '&listcategory=' + category + '&listchannel=&listtype=' + type + '&page=' + n +
+            '&type=all&currentItemSelected=0&listbroadcaster=';
+    }
+
+    function azUrl() {
+        return ORIGIN + '/play/programas/tema/canal/a-z';
+    }
+
+    // The site's own sections (its top navigation). A hub is a page of shelves,
+    // each a short row of programmes, loaded one request apiece; Podcasts is a
+    // normal paged listing.
+    var SECTIONS = [
+        { id: 'series', label: 'Séries', kind: 'hub', path: '/play/hub/series' },
+        { id: 'desporto', label: 'Desporto', kind: 'hub', path: '/play/hub/rtpdesporto' },
+        { id: 'docs', label: 'DOCS', kind: 'hub', path: '/play/hub/documentarios' },
+        { id: 'zigzag', label: 'ZigZag', kind: 'hub', path: '/play/zigzag/' },
+        { id: 'palco', label: 'Palco', kind: 'hub', path: '/play/palco/' },
+        { id: 'podcasts', label: 'Podcasts', kind: 'list', path: '/play/podcasts', endpoint: 'podcasts' }
+    ];
+
+    function sectionUrl(section) {
+        return ORIGIN + section.path;
+    }
+
+    // The hub page lists its shelves in a script: var homepageShelfs = [...].
+    // Only the rows of programmes are wanted; the viewer's own "continue
+    // watching" and favourites rows, and a rail of collections, are not.
+    function parseShelves(html) {
+        var text = html || '';
+        var start = text.search(/homepageShelfs\s*=\s*\[/);
+        if (start < 0) return [];
+        var open = text.indexOf('[', start);
+        var end = text.indexOf('];', open);
+        if (end < 0) return [];
+        var data;
+        try {
+            data = JSON.parse(text.slice(open, end + 1));
+        } catch (error) {
+            return [];
+        }
+        return (Array.isArray(data) ? data : []).filter(function (shelf) {
+            return shelf && (shelf.type === 'highlights' || shelf.type === 'most-popular') &&
+                !shelf.subtype;
+        }).map(function (shelf) {
+            var params = {};
+            Object.keys(shelf).forEach(function (key) {
+                if (key !== 'type' && typeof shelf[key] !== 'object') params[key] = String(shelf[key]);
+            });
+            return { type: shelf.type, title: String(shelf.title || ''), params: params };
+        });
+    }
+
+    function shelfUrl(shelf) {
+        if (!shelf || !/^[a-z-]+$/.test(shelf.type)) return '';
+        var query = Object.keys(shelf.params || {}).map(function (key) {
+            return encodeURIComponent(key) + '=' + encodeURIComponent(shelf.params[key]);
+        }).join('&');
+        return ORIGIN + '/play/shelf/' + shelf.type + (query ? '?' + query : '');
+    }
+
+    // A shelf is a row of <a class="item" href="/play/p<id>/<slug>" title="...">.
+    function parseShelfProgrammes(html) {
+        var re = /<a\b([^>]*)>/gi;
+        var cards = [];
+        var m;
+        while ((m = re.exec(html || ''))) {
+            var attrs = m[1];
+            if (!/\bclass="[^"]*\bitem\b/i.test(attrs)) continue;
+            var path = decodeEntities(firstMatch(attrs, /\bhref="([^"]+)"/i));
+            var idMatch = /^\/play\/((?:zigzag\/)?)(p\d+)/i.exec(path);
+            if (!isPlayPath(path) || !idMatch) continue;
+            var slug = slugOf(path);
+            var title = decodeEntities(firstMatch(attrs, /\btitle="([^"]+)"/i)).replace(/^Aceder a:?\s+/i, '');
+            var after = String(html).slice(re.lastIndex, re.lastIndex + 900);
+            cards.push({
+                id: idMatch[2],
+                episodeId: '',
+                path: '/play/' + idMatch[1] + idMatch[2] + (slug ? '/' + slug : ''),
+                episodePath: '',
+                name: cardName(path, title),
+                episodeTitle: '',
+                date: '',
+                image: imageUrl(firstMatch(after, /\bdata-src="([^"]+)"/i) || imageSrc(after)),
+                kind: 'video'
+            });
+        }
+        return cards;
     }
 
     // The category rail on /play/programas:
@@ -730,7 +883,7 @@
         var text = html || '';
         var canonical = decodeEntities(firstMatch(text, /<link\b[^>]*\brel="canonical"[^>]*\bhref="([^"]+)"/i));
         var canonicalPath = canonical.replace(/^https:\/\/www\.rtp\.pt/, '');
-        var canonicalId = /^\/play\/(p\d+)/i.exec(canonicalPath);
+        var canonicalId = /^\/play\/(?:zigzag\/)?(p\d+)/i.exec(canonicalPath);
         var programmeId = canonicalId ? canonicalId[1] : '';
         var name = stripTags(firstMatch(text, /<h1\b[^>]*>([\s\S]*?)<\/h1>/i));
         // A programme page can carry related-programme cards; keep only its
@@ -994,6 +1147,16 @@
         recentUrl: recentUrl,
         parseCards: parseCards,
         parseProgrammes: parseProgrammes,
+        addProgrammes: addProgrammes,
+        parseListing: parseListing,
+        listingPageUrl: listingPageUrl,
+        azUrl: azUrl,
+        SECTIONS: SECTIONS,
+        sectionUrl: sectionUrl,
+        parseShelves: parseShelves,
+        shelfUrl: shelfUrl,
+        parseShelfProgrammes: parseShelfProgrammes,
+        seasonOf: seasonOf,
         parseCategories: parseCategories,
         parseProgramme: parseProgramme,
         parseSeasons: parseSeasons,

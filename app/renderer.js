@@ -98,7 +98,7 @@
             loaded: false,
             loading: false,
             categories: [],
-            cache: {},
+            lists: {},
             category: 'recent',
             programmes: [],
             letter: 'All',
@@ -221,6 +221,8 @@
                 state.focused.dataset.guideKey !== state.guideKey) {
             selectGuideChannel(state.focused.dataset.guideKey);
         }
+        if (state.screen === 'ondemand') maybeLoadMore();
+        else if (state.screen === 'programme') maybeLoadMoreEpisodes();
     }
 
     function firstFocus() {
@@ -443,6 +445,7 @@
             return;
         }
         if (node.dataset.odmore !== undefined) { loadMoreEpisodes(); return; }
+        if (node.dataset.odloadmore !== undefined) { loadMoreList(); return; }
         if (node.dataset.odprogramme) { openProgramme(node.dataset.odprogramme); return; }
         if (node.dataset.odeepisode) { playEpisode(node.dataset.odeepisode); return; }
         if (node.dataset.day !== undefined) { setGuideDay(Number(node.dataset.day)); return; }
@@ -890,28 +893,36 @@
             escapeHtml(label) + '</div>';
     }
 
-    function currentCategoryLabel() {
-        if (state.od.category === 'recent') return T('od.recent');
-        var found = state.od.categories.filter(function (category) {
-            return category.id === state.od.category;
-        })[0];
-        return found ? found.label : '';
+    // The rail: Recentes, the A-Z index, the site's own sections (its top
+    // navigation), then RTP's categories. A category that shares a name with a
+    // section keeps its own entry, told apart.
+    function odRail() {
+        var rail = [{ id: 'recent', label: T('od.recent') }, { id: 'az', label: T('od.az') }];
+        var taken = {};
+        RTP.SECTIONS.forEach(function (section) {
+            rail.push({ id: 'sec:' + section.id, label: section.label });
+            taken[section.label.toLowerCase()] = true;
+        });
+        state.od.categories.forEach(function (category) {
+            var label = taken[category.label.toLowerCase()]
+                ? T('od.categoryOf', { label: category.label }) : category.label;
+            rail.push({ id: category.id, label: label });
+        });
+        return rail;
     }
 
     // One rule for every tile: the season when the card names one, otherwise
-    // its date, otherwise the category. Never a generic "On demand".
+    // nothing. Never the section's name as filler.
     function programmeSubtitle(programme) {
-        var date = String(programme.date || '').trim();
-        if (/^temporada\b/i.test(date)) return date.charAt(0).toUpperCase() + date.slice(1);
-        if (date) return date;
-        return currentCategoryLabel() || (programme.kind === 'audio' ? T('group.radio') : '');
+        var season = programme.season || RTP.seasonOf(programme.date);
+        return season;
     }
 
     function odProgrammeTile(programme) {
         var subtitle = programmeSubtitle(programme);
         return '<div class="ptile" data-focus data-region="odGrid" data-odprogramme="' + escapeHtml(programme.path) + '" role="button">' +
             '<div class="poster">' + (programme.image
-                ? '<img src="' + escapeHtml(programme.image) + '" alt="">' : '') + '</div>' +
+                ? '<img src="' + escapeHtml(programme.image) + '" alt="" loading="lazy">' : '') + '</div>' +
             '<div class="cname">' + escapeHtml(programme.name) + '</div>' +
             (subtitle ? '<div class="next">' + escapeHtml(subtitle) + '</div>' : '') +
             '</div>';
@@ -947,25 +958,119 @@
         setFocus(els.view.querySelector('[data-action="odbacklive"]'), false);
     }
 
-    // A category list is cheap to keep but not for a whole evening: "Recent"
-    // moves through the day. Keep it long enough for browsing between screens.
-    var OD_CACHE_MS = 10 * 60 * 1000;
+    // ----- listings ----------------------------------------------------------
+    //
+    // A listing is one list of programmes with the way to ask RTP for more of
+    // it: a category or the A-Z index (pages of cards), a section that is a
+    // list (Podcasts), or a hub (a page of shelves, one request each). It
+    // lives for a few minutes so going back to it is instant.
 
-    function odCacheGet(id) {
-        var entry = state.od.cache[id];
-        if (!entry) return null;
-        if (Date.now() - entry.at > OD_CACHE_MS) {
-            delete state.od.cache[id];
+    var OD_CACHE_MS = 10 * 60 * 1000;
+    var OD_MAX_PAGES = 400;
+
+    function listingDefinition(id) {
+        if (id === 'recent') return { url: RTP.recentUrl(), kind: 'list' };
+        if (id === 'az') return { url: RTP.azUrl(), kind: 'list' };
+        if (id.indexOf('sec:') === 0) {
+            var found = RTP.SECTIONS.filter(function (section) { return 'sec:' + section.id === id; })[0];
+            if (found) return { url: RTP.sectionUrl(found), kind: found.kind, endpoint: found.endpoint || '' };
             return null;
         }
-        return entry.programmes;
+        var url = RTP.categoryUrl(id);
+        return url ? { url: url, kind: 'list' } : null;
     }
 
-    function odCacheSet(id, programmes) {
-        // An empty list is usually a half-loaded page, not a category with
-        // nothing in it. Do not make it permanent for the session.
-        if (!programmes.length) return;
-        state.od.cache[id] = { programmes: programmes, at: Date.now() };
+    function newListing(id) {
+        var definition = listingDefinition(id);
+        if (!definition) return null;
+        return {
+            id: id, url: definition.url, kind: definition.kind, endpoint: definition.endpoint || '',
+            programmes: [], seen: {}, lastId: '', category: '', listType: 'recent', page: 1,
+            done: false, busy: false, error: false, shelves: [], shelfIndex: 0, at: Date.now()
+        };
+    }
+
+    // The first page's HTML in, the programmes it holds out (a promise: a hub
+    // needs a few more requests before it has a screenful).
+    function startListing(listing, html) {
+        if (listing.kind === 'hub') {
+            listing.shelves = RTP.parseShelves(html);
+            return loadHubShelves(listing, 8);
+        }
+        var page = RTP.parseListing(html);
+        listing.lastId = page.lastId;
+        listing.category = page.category;
+        listing.listType = page.listType;
+        var added = RTP.addProgrammes(listing.programmes, listing.seen, page.cards);
+        if (!page.cards.length) listing.done = true;
+        return Promise.resolve(added);
+    }
+
+    // Shelves one at a time, until there are `want` new programmes or none are
+    // left. A shelf that fails is skipped; three failures end the load.
+    function loadHubShelves(listing, want) {
+        var added = [];
+        function next(failures) {
+            if (listing.shelfIndex >= listing.shelves.length) {
+                listing.done = true;
+                return Promise.resolve(added);
+            }
+            if (added.length >= want) return Promise.resolve(added);
+            var url = RTP.shelfUrl(listing.shelves[listing.shelfIndex++]);
+            if (!url) return next(failures);
+            return bridge.get(url).then(function (html) {
+                RTP.addProgrammes(listing.programmes, listing.seen, RTP.parseShelfProgrammes(html))
+                    .forEach(function (programme) { added.push(programme); });
+                return next(failures);
+            }, function (error) {
+                if (failures + 1 >= 3) throw error;
+                return next(failures + 1);
+            });
+        }
+        return next(0);
+    }
+
+    function loadListPage(listing) {
+        var url = RTP.listingPageUrl(listing, listing.page + 1);
+        if (!url) { listing.done = true; return Promise.resolve([]); }
+        return bridge.get(url).then(function (html) {
+            var page = RTP.parseListing(html);
+            var added = RTP.addProgrammes(listing.programmes, listing.seen, page.cards);
+            listing.page++;
+            if (page.lastId) listing.lastId = page.lastId;
+            if (!page.cards.length || listing.page >= OD_MAX_PAGES) listing.done = true;
+            return added;
+        });
+    }
+
+    // Pages until `want` new programmes arrive (a page of dates and seasons of
+    // programmes already listed adds none) or RTP has no more.
+    function listingMore(listing, want, enough) {
+        if (listing.kind === 'hub') return loadHubShelves(listing, want);
+        var added = [];
+        function next(guard) {
+            if (listing.done || guard <= 0) return Promise.resolve(added);
+            return loadListPage(listing).then(function (page) {
+                page.forEach(function (programme) { added.push(programme); });
+                if (enough ? enough(added) : added.length >= want) return added;
+                return next(guard - 1);
+            });
+        }
+        return next(8);
+    }
+
+    function currentListing() {
+        return state.od.lists[state.od.category] || null;
+    }
+
+    function listingFresh(id) {
+        var listing = state.od.lists[id];
+        if (!listing) return null;
+        if (Date.now() - listing.at > OD_CACHE_MS && !listing.busy) {
+            delete state.od.lists[id];
+            return null;
+        }
+        return listing;
     }
 
     // Leaving a list request behind means its answer must not paint over the
@@ -991,25 +1096,28 @@
         state.od.pendingCategory = 'recent';
         renderOdLoading();
         bridge.get(RTP.recentUrl()).then(function (html) {
-            if (token !== state.od.token) return;
-            state.od.categories = RTP.parseCategories(html);
-            var programmes = RTP.parseProgrammes(html);
-            state.od.loading = false;
-            if (!programmes.length) {
-                state.od.loaded = false;
-                if (state.screen === 'ondemand') {
-                    renderOndemandProblem(T('error.programmesChanged'));
+            if (token !== state.od.token) return null;
+            var categories = RTP.parseCategories(html);
+            var listing = newListing('recent');
+            return startListing(listing, html).then(function () {
+                if (token !== state.od.token) return;
+                state.od.categories = categories;
+                state.od.loading = false;
+                if (!listing.programmes.length) {
+                    state.od.loaded = false;
+                    if (state.screen === 'ondemand') {
+                        renderOndemandProblem(T('error.programmesChanged'));
+                    }
+                    return;
                 }
-                return;
-            }
-            state.od.cache = {};
-            odCacheSet('recent', programmes);
-            state.od.pendingCategory = '';
-            state.od.category = 'recent';
-            state.od.programmes = programmes;
-            state.od.letter = 'All';
-            state.od.loaded = true;
-            if (state.screen === 'ondemand') renderOndemand();
+                state.od.lists = { recent: listing };
+                state.od.pendingCategory = '';
+                state.od.category = 'recent';
+                state.od.programmes = listing.programmes;
+                state.od.letter = 'All';
+                state.od.loaded = true;
+                if (state.screen === 'ondemand') renderOndemand();
+            });
         }).catch(function () {
             if (token !== state.od.token) return;
             state.od.loading = false;
@@ -1019,6 +1127,32 @@
                 renderOndemandProblem(T('error.programmesOffline'));
             }
         });
+    }
+
+    var LETTER_RANK = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+    function odLettersFor(listing) {
+        // The A-Z index offers every letter: a letter loads pages until it
+        // arrives. Any other list offers the letters it has.
+        if (listing && listing.id === 'az') return LETTER_RANK.split('');
+        var present = {};
+        state.od.programmes.forEach(function (programme) {
+            present[RTP.letterOf(programme.name)] = true;
+        });
+        if (state.od.letter !== 'All' && !present[state.od.letter]) state.od.letter = 'All';
+        return ['All'].concat('ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').filter(function (letter) {
+            return present[letter];
+        }));
+    }
+
+    function odStatusHtml(listing) {
+        if (!listing || listing.done) return '';
+        if (listing.error) {
+            return '<div class="odstatus"><div class="tile action" data-focus data-region="odGrid"' +
+                ' data-odloadmore="1" role="button"><div class="cname">' + escapeHtml(T('action.tryAgain')) +
+                '</div><div class="hintline">' + escapeHtml(T('od.moreError')) + '</div></div></div>';
+        }
+        return '<div class="odstatus note">' + escapeHtml(listing.busy ? T('loading.more') : '') + '</div>';
     }
 
     function renderOndemand() {
@@ -1035,27 +1169,19 @@
             return;
         }
 
-        var categories = [{ id: 'recent', label: T('od.recent') }].concat(state.od.categories);
-        // Hide letters with no programme in this list. Twenty-eight chips
-        // that mostly open an empty page are worse than no chip at all.
-        var present = {};
-        state.od.programmes.forEach(function (programme) {
-            present[RTP.letterOf(programme.name)] = true;
-        });
-        if (state.od.letter !== 'All' && !present[state.od.letter]) state.od.letter = 'All';
-        var letters = ['All'].concat('ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').filter(function (letter) {
-            return present[letter];
-        }));
-        var visible = RTP.filterByLetter(state.od.programmes, state.od.letter);
-        var empty = state.od.letter === 'All'
+        var listing = currentListing();
+        var az = !!listing && listing.id === 'az';
+        var letters = odLettersFor(listing);
+        var visible = az ? state.od.programmes : RTP.filterByLetter(state.od.programmes, state.od.letter);
+        var empty = state.od.letter === 'All' || az
             ? T('od.emptyAll')
             : T('od.emptyLetter', { letter: state.od.letter });
         var grid = visible.length
-            ? '<div class="grid odgrid">' + visible.map(odProgrammeTile).join('') + '</div>'
+            ? '<div class="grid odgrid">' + visible.map(odProgrammeTile).join('') + odStatusHtml(listing) + '</div>'
             : '<p class="note">' + escapeHtml(empty) + '</p>';
         els.view.innerHTML =
             '<div class="od">' +
-            '<div class="odrail">' + categories.map(odCategoryChip).join('') + '</div>' +
+            '<div class="odrail">' + odRail().map(odCategoryChip).join('') + '</div>' +
             '<div class="odbrowse">' +
             '<div class="letters">' + letters.map(odLetterChip).join('') + '</div>' + grid + '</div></div>' + odAbout();
         els.view.classList.add('fill');
@@ -1068,6 +1194,7 @@
         setFocus(keep || firstTile || catChip || firstFocus(), !!keep);
         state.od.programmeKey = '';
         state.od.focusCat = '';
+        if (listing && !listing.done && !listing.busy && visible.length < 8) loadMoreList();
     }
 
     function selectOdCategory(id) {
@@ -1075,36 +1202,39 @@
         state.od.programmeKey = '';
         state.od.focusCat = id;
         state.od.pendingCategory = '';
-        var cached = odCacheGet(id);
-        if (cached) {
+        var cached = listingFresh(id);
+        if (cached && cached.programmes.length) {
             state.od.category = id;
-            state.od.programmes = cached;
+            state.od.programmes = cached.programmes;
             renderOndemand();
             return;
         }
+        var listing = newListing(id);
+        if (!listing) return;
         var token = ++state.od.token;
         setNav('ondemand');
         ondemandHints();
         els.view.innerHTML = '<p class="note">' + escapeHtml(T('loading.programmes')) + '</p>' +
             '<div class="grid">' + actionTile('odback', T('action.back'), T('hint.leaveLoad')) + '</div>' + odAbout();
         setFocus(els.view.querySelector('[data-action="odback"]'), false);
-        var url = id === 'recent' ? RTP.recentUrl() : RTP.categoryUrl(id);
-        bridge.get(url).then(function (html) {
-            if (token !== state.od.token) return;
-            var programmes = RTP.parseProgrammes(html);
-            if (!programmes.length) {
-                state.od.pendingCategory = id;
-                if (state.screen === 'ondemand') {
-                    renderOndemandProblem(T('error.categoryEmpty'));
+        bridge.get(listing.url).then(function (html) {
+            if (token !== state.od.token) return null;
+            return startListing(listing, html).then(function () {
+                if (token !== state.od.token) return;
+                if (!listing.programmes.length) {
+                    state.od.pendingCategory = id;
+                    if (state.screen === 'ondemand') {
+                        renderOndemandProblem(T('error.categoryEmpty'));
+                    }
+                    return;
                 }
-                return;
-            }
-            odCacheSet(id, programmes);
-            state.od.pendingCategory = '';
-            state.od.category = id;
-            state.od.focusCat = id;
-            state.od.programmes = programmes;
-            if (state.screen === 'ondemand') renderOndemand();
+                state.od.lists[id] = listing;
+                state.od.pendingCategory = '';
+                state.od.category = id;
+                state.od.focusCat = id;
+                state.od.programmes = listing.programmes;
+                if (state.screen === 'ondemand') renderOndemand();
+            });
         }).catch(function () {
             if (token !== state.od.token) return;
             state.od.pendingCategory = id;
@@ -1114,7 +1244,134 @@
         });
     }
 
+    // ----- more of a list ----------------------------------------------------
+
+    function gridTiles() {
+        return Array.prototype.slice.call(els.view.querySelectorAll('.odgrid [data-odprogramme]'));
+    }
+
+    function gridColumns(tiles) {
+        if (!tiles.length) return 1;
+        var top = tiles[0].offsetTop;
+        var count = 0;
+        while (count < tiles.length && tiles[count].offsetTop === top) count++;
+        return Math.max(1, count);
+    }
+
+    // Focus within one row of the end of the loaded tiles asks RTP for more.
+    function maybeLoadMore() {
+        if (state.screen !== 'ondemand' || !state.focused) return;
+        var listing = currentListing();
+        if (!listing || listing.done || listing.busy || listing.error) return;
+        var tiles = gridTiles();
+        var index = tiles.indexOf(state.focused);
+        if (index < 0) return;
+        var rowsBelow = Math.floor((tiles.length - 1 - index) / gridColumns(tiles));
+        if (rowsBelow <= 1) loadMoreList();
+    }
+
+    function refreshListStatus() {
+        var grid = els.view.querySelector('.odgrid');
+        var listing = currentListing();
+        if (!grid || !listing) return;
+        var old = grid.querySelector('.odstatus');
+        var focusedInside = !!old && !!state.focused && old.contains(state.focused);
+        if (old) old.remove();
+        grid.insertAdjacentHTML('beforeend', odStatusHtml(listing));
+        if (focusedInside) {
+            state.focused = null;
+            var retry = grid.querySelector('[data-odloadmore]');
+            var tiles = gridTiles();
+            setFocus(retry || tiles[tiles.length - 1] || null);
+        }
+    }
+
+    function refreshLetters(listing) {
+        var row = els.view.querySelector('.letters');
+        if (!row || !listing || listing.id === 'az') return;
+        if (state.focused && row.contains(state.focused)) return;
+        row.innerHTML = odLettersFor(listing).map(odLetterChip).join('');
+    }
+
+    function appendTiles(added) {
+        var listing = currentListing();
+        var grid = els.view.querySelector('.odgrid');
+        if (!grid) { renderOndemand(); return; }
+        var show = listing && listing.id === 'az' ? added : RTP.filterByLetter(added, state.od.letter);
+        var status = grid.querySelector('.odstatus');
+        var html = show.map(odProgrammeTile).join('');
+        if (status) status.insertAdjacentHTML('beforebegin', html);
+        else grid.insertAdjacentHTML('beforeend', html);
+        refreshLetters(listing);
+        refreshListStatus();
+    }
+
+    // The next page of the current list, or the next shelves of a hub.
+    function loadMoreList(enough) {
+        var listing = currentListing();
+        if (!listing || listing.done || listing.busy) return Promise.resolve([]);
+        listing.busy = true;
+        listing.error = false;
+        refreshListStatus();
+        return listingMore(listing, 8, enough).then(function (added) {
+            listing.busy = false;
+            if (state.screen === 'ondemand' && currentListing() === listing) {
+                appendTiles(added);
+                // A page that left the grid short (a letter filter, a page of
+                // programmes already listed) must not leave it stuck there.
+                if (state.od.letter === 'All' || listing.id === 'az') {
+                    if (!enough) maybeLoadMore();
+                }
+            }
+            return added;
+        }).catch(function () {
+            listing.busy = false;
+            listing.error = true;
+            if (state.screen === 'ondemand' && currentListing() === listing) refreshListStatus();
+            return [];
+        });
+    }
+
+    // A-Z letters jump: pages are fetched until the letter (or a later one)
+    // shows up, then focus lands on its first programme.
+    function jumpToLetter(letter) {
+        var listing = currentListing();
+        if (!listing) return;
+        state.od.letter = letter;
+        var rank = LETTER_RANK.indexOf(letter);
+        function firstWith() {
+            var programmes = state.od.programmes;
+            for (var i = 0; i < programmes.length; i++) {
+                if (LETTER_RANK.indexOf(RTP.letterOf(programmes[i].listTitle || '')) >= rank) return i;
+            }
+            return -1;
+        }
+        function land() {
+            var index = firstWith();
+            var tiles = gridTiles();
+            var tile = tiles[index >= 0 ? index : tiles.length - 1];
+            Array.prototype.forEach.call(els.view.querySelectorAll('.letter'), function (chip) {
+                chip.classList.toggle('sel', chip.dataset.odletter === letter);
+            });
+            if (tile) setFocus(tile);
+            listing.jumping = false;
+        }
+        if (firstWith() >= 0 || listing.done) { land(); return; }
+        if (listing.jumping) return;
+        listing.jumping = true;
+        showToast(T('od.findingLetter', { letter: letter }), 2500);
+        (function more() {
+            loadMoreList(function () { return firstWith() >= 0; }).then(function () {
+                if (state.screen !== 'ondemand' || currentListing() !== listing) { listing.jumping = false; return; }
+                if (firstWith() >= 0 || listing.done || listing.error) { land(); return; }
+                more();
+            });
+        })();
+    }
+
     function selectOdLetter(letter) {
+        var listing = currentListing();
+        if (listing && listing.id === 'az') { jumpToLetter(letter); return; }
         state.od.letter = letter;
         state.od.focusCat = '';
         renderOndemand();
@@ -1262,7 +1519,32 @@
         state.od.focusMore = false;
     }
 
-    function loadMoreEpisodes() {
+    // Focus within one row of the last loaded episode asks for the next page.
+    function maybeLoadMoreEpisodes() {
+        var programme = state.od.programme;
+        if (state.screen !== 'programme' || !programme || !programme.lastId) return;
+        if (state.od.moreBusy || state.od.moreError || !state.focused) return;
+        if (programme.total && programme.episodes.length >= programme.total) return;
+        var rows = Array.prototype.slice.call(els.view.querySelectorAll('[data-odeepisode]'));
+        var index = rows.indexOf(state.focused);
+        if (index >= 0 && rows.length - 1 - index <= 1) loadMoreEpisodes(true);
+    }
+
+    function updateMoreTile() {
+        var tile = els.view.querySelector('[data-odmore]');
+        if (!tile) return;
+        var programme = state.od.programme;
+        var exhausted = !programme.lastId || (programme.total && programme.episodes.length >= programme.total);
+        if (exhausted) {
+            if (state.focused === tile) setFocus(els.view.querySelector('[data-action="odback"]'), false);
+            if (tile.parentNode) tile.parentNode.remove();
+            return;
+        }
+        tile.querySelector('.cname').textContent = state.od.moreBusy ? T('loading.older') : T('od.loadOlder');
+        tile.querySelector('.hintline').textContent = state.od.moreError ? T('od.pageError') : T('od.addPage');
+    }
+
+    function loadMoreEpisodes(auto) {
         var programme = state.od.programme;
         if (!programme || !programme.lastId || state.od.moreBusy) return;
         var token = state.od.token;
@@ -1270,8 +1552,12 @@
         if (!url) return;
         state.od.moreBusy = true;
         state.od.moreError = false;
-        state.od.focusMore = true;
-        renderProgramme();
+        if (auto) {
+            updateMoreTile();
+        } else {
+            state.od.focusMore = true;
+            renderProgramme();
+        }
         bridge.get(url).then(function (html) {
             // The viewer may have started an episode while this was in flight.
             // Accept the page as long as this is still the same programme, and
@@ -1282,30 +1568,44 @@
             var seen = {};
             programme.episodes.forEach(function (episode) { seen[episode.id] = true; });
             var firstNew = '';
+            var fresh = [];
             page.episodes.forEach(function (episode) {
                 if (!seen[episode.id]) {
                     seen[episode.id] = true;
                     if (!firstNew) firstNew = episode.path;
                     programme.episodes.push(episode);
+                    fresh.push(episode);
                 }
             });
             programme.page = (programme.page || 1) + 1;
             programme.lastId = page.lastId || '';
             if (page.total) programme.total = page.total;
             if (!page.episodes.length) programme.lastId = '';
-            if (state.screen === 'programme') {
-                state.od.focusEpisode = firstNew;
-                state.od.focusMore = !firstNew;
-                renderProgramme();
+            if (state.screen !== 'programme') return;
+            var list = els.view.querySelector('.episodes');
+            if (auto && list) {
+                // In place: the viewer is moving down the list and must not
+                // lose their row or their scroll position.
+                list.insertAdjacentHTML('beforeend', fresh.map(function (episode) {
+                    return episodeRow(episode, programme.name, programme.image);
+                }).join(''));
+                var count = els.view.querySelector('.proginfo .note');
+                if (count) count.textContent = episodeCountText(programme);
+                updateMoreTile();
+                maybeLoadMoreEpisodes();
+                return;
             }
+            state.od.focusEpisode = firstNew;
+            state.od.focusMore = !firstNew;
+            renderProgramme();
         }).catch(function () {
             if (token !== state.od.token || state.od.programme !== programme) return;
             state.od.moreBusy = false;
             state.od.moreError = true;
-            if (state.screen === 'programme') {
-                state.od.focusMore = true;
-                renderProgramme();
-            }
+            if (state.screen !== 'programme') return;
+            if (auto) { updateMoreTile(); return; }
+            state.od.focusMore = true;
+            renderProgramme();
         });
     }
 

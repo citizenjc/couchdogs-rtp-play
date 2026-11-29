@@ -39,10 +39,40 @@ function make(extra) {
         if (extra && extra[url] != null) {
             return typeof extra[url] === 'function' ? extra[url](url) : extra[url];
         }
+        const paged = /^https:\/\/www\.rtp\.pt\/play\/(bg_l_pg|bg_l_pd)\/\?(.*)$/.exec(url);
+        if (paged) {
+            const q = new URLSearchParams(paged[2]);
+            const page = Number(q.get('page'));
+            if (page > 2) return '';
+            if (paged[1] === 'bg_l_pd') return fixture('listing-podcasts-2.html');
+            return fixture(q.get('listtype') === 'az' ? 'listing-az-2.html' : 'listing-recent-2.html');
+        }
+        const episodes = /^https:\/\/www\.rtp\.pt\/play\/bg_l_ep\/\?(.*)$/.exec(url);
+        if (episodes) {
+            const page = Number(new URLSearchParams(episodes[1]).get('page'));
+            if (page > 5) return '';
+            const base = fixture('programme-seasons.html').split('<div id="listProgramsContent">')[1] || '';
+            return base.replace(/e970893/g, 'e9' + page + '0001').replace(/e970760/g, 'e9' + page + '0002')
+                .replace(/968392/, String(960000 - page));
+        }
+        if (url === 'https://www.rtp.pt/play/hub/series' || url === 'https://www.rtp.pt/play/zigzag/' ||
+                url === 'https://www.rtp.pt/play/hub/rtpdesporto' || url === 'https://www.rtp.pt/play/hub/documentarios' ||
+                url === 'https://www.rtp.pt/play/palco/') return fixture('hub-series.html');
+        if (url.indexOf('https://www.rtp.pt/play/podcasts') === 0) return fixture('listing-podcasts.html');
+        if (url === 'https://www.rtp.pt/play/programas/tema/canal/a-z') return fixture('listing-az.html');
+        if (url === 'https://www.rtp.pt/play/programas/desporto/canal') return fixture('listing-desporto.html');
+        const shelf = /^https:\/\/www\.rtp\.pt\/play\/shelf\/([a-z-]+)\?.*key=([0-9a-f]+)/.exec(url);
+        if (shelf) {
+            // Every shelf answers with the same row; make its programmes its own.
+            const k = parseInt(shelf[2].slice(0, 5), 16) % 9000 + 1000;
+            return fixture(shelf[1] === 'most-popular' ? 'shelf-most-popular.html' : 'shelf-highlights.html')
+                .replace(/\/play\/p(\d+)\/([a-z0-9-]+)/g, '/play/p$1' + k + '/$2-' + k);
+        }
         if (url.indexOf('streaming-live.rtp.pt') >= 0) return '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nchunklist.m3u8\n';
         if (FIXED[url]) return fixture(FIXED[url]);
         if (/^https:\/\/www\.rtp\.pt\/play\/programas\/[a-z0-9-]+\/canal$/.test(url)) return fixture('listing-recent.html');
-        if (/^https:\/\/www\.rtp\.pt\/play\/p\d+\/[a-z0-9-]+\/?$/.test(url)) return fixture('programme.html');
+        if (url === 'https://www.rtp.pt/play/p16194/jornal-2') return fixture('programme-seasons.html');
+        if (/^https:\/\/www\.rtp\.pt\/play\/(?:zigzag\/)?p\d+\/[a-z0-9-]+\/?$/.test(url)) return fixture('programme.html');
         if (url.indexOf('/EPG/json/') >= 0) {
             const id = Number((/\/tv\/(\d+)\//.exec(url) || [])[1]);
             if (id === 1) return fixture(url.indexOf('/29-11-2026/') >= 0 ? 'epg-rtp1-late.json' : 'epg-rtp1.json');

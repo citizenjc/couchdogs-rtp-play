@@ -566,3 +566,6 @@ main, .rail, .programmes, .odrail, .odgrid {
 .gdetail .gname { margin-top: .6vh; font: 700 3vh/1.2 Quicksand, system-ui, sans-serif; }
 .gdetail .gdesc { margin: 1.4vh 0 0; color: var(--dim); font-size: 2vh; }
 .gdetail + .grid { margin-top: 2vh; padding-bottom: 4vh; }
+
+/* The line at the end of a growing list: "loading more", or a retry. */
+.odstatus { grid-column: 1 / -1; min-height: 4vh; margin: 0; }
