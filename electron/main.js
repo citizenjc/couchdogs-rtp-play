@@ -12,13 +12,20 @@ const { pathToFileURL } = require('node:url');
 
 const APP_FILE = pathToFileURL(path.join(__dirname, '..', 'app', 'index.html')).href;
 const ORIGIN = 'https://www.rtp.pt';
+// RTP's own origin, not a page URL: the stream hosts (streaming-live.rtp.pt
+// and others) are other origins, and Chromium cancels a cross-origin request
+// whose Referer carries a path ("invalid referrer", ERR_BLOCKED_BY_CLIENT)
+// under its default strict-origin-when-cross-origin policy. A browser on
+// rtp.pt sends just the origin there too (checked 2026-11-29: 200 with it,
+// 204 with a foreign one).
+const REFERER = ORIGIN + '/';
 const USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 ' +
     '(KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36';
 const HEADERS = {
     'User-Agent': USER_AGENT,
     'Accept': 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
     'Accept-Language': 'pt-PT,pt;q=0.9,en;q=0.7',
-    'Referer': ORIGIN + '/play/direto'
+    'Referer': REFERER
 };
 
 const RTP_URLS = ['*://rtp.pt/*', '*://*.rtp.pt/*'];
@@ -80,7 +87,7 @@ function addBrowserHeaders(details, callback) {
     setHeader(headers, 'User-Agent', USER_AGENT);
     const hasReferer = Object.keys(headers).some((key) => key.toLowerCase() === 'referer');
     if (!hasReferer) {
-        setHeader(headers, 'Referer', ORIGIN + '/play/direto');
+        setHeader(headers, 'Referer', REFERER);
     }
     callback({ requestHeaders: headers });
 }

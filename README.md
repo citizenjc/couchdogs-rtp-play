@@ -79,7 +79,7 @@ what it returns. The app reads:
 | Programme and episodes | `https://www.rtp.pt/play/p<id>/<slug>` | `<h1>`, description, image, the season `<select>` and the current season's episode cards. `/play/bg_l_ep/` returns the next page, keyed by the page's `last_id`. Radio pages use podcast cards with their own titles and dates. |
 | On-demand stream | `https://www.rtp.pt/play/p<id>/e<epid>/<slug>` | The inline player config holds the stream URL: `hls` for clear video, `fps` + `dash` for FairPlay/Widevine, or a plain MP3 for radio. |
 
-Requests carry a normal Chrome user agent and `Referer: https://www.rtp.pt/play/direto`.
+Requests carry a normal Chrome user agent and `Referer: https://www.rtp.pt/` (the origin only: Chromium cancels a cross-origin request whose Referer has a path, and the stream hosts are other origins).
 The stream hosts answer 204 without a browser user agent, and also when the
 Referer is a foreign origin: a request from a local page with its own Referer
 was refused, while the same request with RTP's page as the Referer played. The
