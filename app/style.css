@@ -490,6 +490,8 @@ main, .rail, .programmes, .odrail, .odgrid {
 .eprow .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .eprow .pname { font: 700 2.2vh Quicksand, system-ui, sans-serif; }
 .eprow .pdesc { margin-top: .3vh; color: var(--dim); font-size: 1.8vh; }
+.eprow .eprogress { color: var(--focus); }
+.eprow .eprogress.watched { color: var(--dim); }
 
 /* The bottom bar: one chip per action, A/B and the keyboard key together. */
 #bar {

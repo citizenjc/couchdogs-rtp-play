@@ -30,6 +30,13 @@
         return !!channel && profile.isFavourite('channel', channelFavouriteKey(channel.key));
     }
 
+    // Episodes are keyed by their own id, which does not change when a
+    // programme moves to a new season's p-id.
+    function episodeIdOf(path) {
+        var m = /\/e(\d+)(?:\/|$)/.exec(String(path || ''));
+        return m ? m[1] : '';
+    }
+
     function applyStaticText() {
         Array.prototype.forEach.call(document.querySelectorAll('[data-text]'), function (node) {
             node.textContent = T(node.dataset.text);
@@ -117,6 +124,7 @@
         todayKey: RTP.datePath(new Date()),
         playerKind: 'live',
         playerEpisode: null,
+        pendingResume: 0,
         od: {
             loaded: false,
             loading: false,
@@ -1900,17 +1908,32 @@
         return episode.kind === 'audio' ? T('od.radioEpisode') : T('od.videoEpisode');
     }
 
+    function episodeProgress(episode) {
+        var record = profile.progress(episode.id);
+        if (!record) return { text: '', watched: false };
+        if (record.watched) return { text: T('od.watched'), watched: true };
+        var percent = Math.max(1, Math.min(99, Math.round(record.position / record.duration * 100)));
+        return {
+            text: T('od.watchedUntil', { percent: percent, time: timecode(record.position) }),
+            watched: false
+        };
+    }
+
     function episodeRow(episode, programmeName, programmeImage) {
         var kind = episodeKindLabel(episode);
         var title = episode.title || programmeName || T('od.episodeFallback', { date: episode.date || '' });
         var date = episode.date || '';
         var image = episode.image || programmeImage || '';
+        var progress = episodeProgress(episode);
         return '<div class="eprow" data-focus data-region="episodes" data-odeepisode="' + escapeHtml(episode.path) + '" role="button">' +
             '<div class="ptime">' + escapeHtml(date) + '</div>' +
             '<div class="thumb">' + (image
                 ? '<img src="' + escapeHtml(image) + '" alt="">' : '') + '</div>' +
             '<div><div class="pname">' + escapeHtml(title) + '</div>' +
-            '<div class="pdesc">' + escapeHtml(kind) + '</div></div></div>';
+            '<div class="pdesc">' + escapeHtml(kind) +
+            (progress.text ? ' · <span class="eprogress' + (progress.watched ? ' watched' : '') + '">' +
+                escapeHtml(progress.text) + '</span>' : '') +
+            '</div></div></div>';
     }
 
     function episodeCountText(programme) {
@@ -2182,12 +2205,20 @@
             return;
         }
         var video = els.video;
+        // An episode watched part way resumes once its length is known. The
+        // listener is one per playback and is dropped by stopPlayback.
+        if (state.playerKind === 'ondemand') {
+            if (resumeHandler) video.removeEventListener('loadedmetadata', resumeHandler);
+            resumeHandler = function () { applyResume(); };
+            video.addEventListener('loadedmetadata', resumeHandler);
+        }
         // Radio episodes are plain MP3 and a stray MP4 is a file too: give any
         // non-playlist URL to the video element, which plays both.
         if (url.indexOf('.m3u8') < 0) {
             state.directMedia = true;
             video.src = url;
             video.play().catch(function () {});
+            setTimeout(applyResume, 0);
             return;
         }
         state.directMedia = false;
@@ -2201,6 +2232,7 @@
             hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
                 if (token !== state.playerToken) return;
                 video.play().catch(function () { /* a key press got us here; nothing else to do */ });
+                setTimeout(applyResume, 0);
             });
             hls.on(window.Hls.Events.ERROR, function (_event, data) {
                 if (token !== state.playerToken || !data || !data.fatal) return;
@@ -2224,6 +2256,10 @@
         state.directMedia = false;
         state.videoStarted = false;
         clearOverlayHide();
+        if (resumeHandler) {
+            els.video.removeEventListener('loadedmetadata', resumeHandler);
+            resumeHandler = null;
+        }
         if (state.hls) {
             state.hls.destroy();
             state.hls = null;
@@ -2252,6 +2288,31 @@
     }
 
     var overlayTimer = null;
+    var resumeHandler = null;
+    var lastProgressSave = 0;
+
+    // Where an on-demand episode got to. Saved at most every five seconds,
+    // and at once when pausing or leaving, so a power cut loses little.
+    function saveEpisodeProgress(force) {
+        if (state.screen !== 'player' || state.playerKind !== 'ondemand' || !state.playerEpisode) return;
+        var video = els.video;
+        if (!isFinite(video.duration) || video.duration <= 0) return;
+        var now = Date.now();
+        if (!force && now - lastProgressSave < 5000) return;
+        lastProgressSave = now;
+        profile.saveProgress(episodeIdOf(state.playerEpisode.path), video.currentTime, video.duration);
+    }
+
+    function applyResume() {
+        if (state.screen !== 'player' || state.playerKind !== 'ondemand' || !state.pendingResume) return;
+        var video = els.video;
+        if (!isFinite(video.duration) || video.duration <= 0) return;
+        var at = state.pendingResume;
+        state.pendingResume = 0;
+        if (at < 3 || at >= video.duration - 3) return;
+        video.currentTime = at;
+        if (state.overlay) renderPlayerOverlay();
+    }
 
     function clearOverlayHide() {
         if (overlayTimer) {
@@ -2391,6 +2452,8 @@
         setNav(null);
         playerHints();
         stopPlayback();
+        var saved = profile.progress(episodeIdOf(path));
+        state.pendingResume = saved && !saved.watched ? saved.position : 0;
         clearFocus();
         showMessage(T('loading.episode'), { retry: false, backText: T('back.back') });
         messageHints();
@@ -2573,6 +2636,7 @@
     }
 
     function leavePlayer() {
+        saveEpisodeProgress(true);
         var wasOnDemand = state.playerKind === 'ondemand';
         var fromGuide = !!(state.playerEpisode && state.playerEpisode.fromGuide);
         state.playerToken++;
@@ -2862,8 +2926,9 @@
     // The overlay's position line follows playback while it is open; the
     // 15-second tick is too coarse for a seek to feel like it worked.
     els.video.addEventListener('timeupdate', function () {
-        if (state.screen === 'player' && state.playerKind === 'ondemand' && state.overlay) {
-            renderPlayerOverlay();
+        if (state.screen === 'player' && state.playerKind === 'ondemand') {
+            saveEpisodeProgress(false);
+            if (state.overlay) renderPlayerOverlay();
         }
     });
 
@@ -2877,9 +2942,21 @@
 
     els.video.addEventListener('pause', function () {
         clearOverlayHide();
+        if (state.videoStarted) saveEpisodeProgress(true);
         if (state.screen === 'player' && state.playerKind === 'ondemand' && state.overlay) {
             renderPlayerOverlay();
         }
+    });
+
+    // The last frame counts as watched, even when the last timeupdate came a
+    // few seconds before it.
+    els.video.addEventListener('ended', function () {
+        if (state.screen !== 'player' || state.playerKind !== 'ondemand' || !state.playerEpisode) return;
+        var duration = els.video.duration;
+        if (isFinite(duration) && duration > 0) {
+            profile.saveProgress(episodeIdOf(state.playerEpisode.path), duration, duration);
+        }
+        if (state.overlay) renderPlayerOverlay();
     });
 
     // A plain MP3/MP4 cannot report a problem through hls.js, so the element

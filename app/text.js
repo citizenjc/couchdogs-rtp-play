@@ -126,6 +126,8 @@
         'od.noEpisodes': 'Não há episódios disponíveis de momento.',
         'od.videoEpisode': 'Episódio de vídeo',
         'od.radioEpisode': 'Episódio de rádio',
+        'od.watched': 'Visto',
+        'od.watchedUntil': 'Visto até {percent}% · retomar aos {time}',
         'od.episode': 'Episódio',
         'od.episodeFallback': 'Episódio {date}',
         'od.paused': 'Em pausa',

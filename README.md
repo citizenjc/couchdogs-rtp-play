@@ -18,7 +18,9 @@ pad or a keyboard types into it, Enter asks RTP and the matching programmes
 open their pages. **Favoritos** is a tab of the programmes the household marked,
 and Direto puts favourite channels in a row first. A **programme** shows one
 programme's description, its season chips
-and its episodes, which also load as you move down. **Player** goes
+and its episodes, which also load as you move down; a row says how far a
+part-played episode got and Visto once it is nearly finished, and playing it
+again resumes where it stopped. **Player** goes
 fullscreen with channel up/down and number keys for live, an info overlay for
 both, play/pause and seek for on demand, and B always goes back.
 Arrows/Enter/Escape and the Gamepad API (the virtual Xbox pad Couchdogs gives
@@ -106,7 +108,7 @@ point `PLAYWRIGHT_CORE` and `CHROMIUM` at them), each driving the real app
 through a fake bridge that answers from the fixtures:
 
 ```bash
-for c in back-chip tabs focus-clip paging guide az scroll-focus search favourites; do node scripts/browser/$c.js; done
+for c in back-chip tabs focus-clip paging guide az scroll-focus search favourites seen; do node scripts/browser/$c.js; done
 SMOOTH=1 node scripts/browser/focus-clip.js   # with smooth scrolling on
 REQUEST_COUNTER=/tmp/n node scripts/browser/live-coverage.js Palco Saúde   # real rtp.pt, a few dozen requests
 ```
@@ -191,7 +193,10 @@ the real total, for example "Showing 12 of 327 episodes". Clear video goes
 through the same hls.js player, and a radio episode is a plain MP3 in the same
 video element. On demand, A pauses or resumes, Left/Right seek back ten or
 forward thirty seconds, and Y toggles the info overlay, which hides itself
-after four seconds while playing and stays up while paused. The parser takes
+after four seconds while playing and stays up while paused. The position is
+saved every five seconds and at once on pause and on leaving; at 90% the
+episode counts as watched, and a part-played one resumes there next time.
+The parser takes
 the last real player block on the page, cut at its own closing brace: RTP
 pages also carry older, commented-out configs and a later block must not
 override the one being played. Stream URLs must be https on `rtp.pt`, and the
