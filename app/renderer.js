@@ -191,9 +191,15 @@
         var fy = from.top + from.height / 2;
         var best = null;
         var bestScore = Infinity;
+        var fromTile = current.dataset.odprogramme !== undefined;
 
         list.forEach(function (node) {
             if (node === current) return;
+            // A programme tile moves sideways to another tile. Otherwise a
+            // card at the end of a row jumps up into the letter chips, which
+            // reads as focus being lost when the grid comes back.
+            if (fromTile && direction === 'right' && node.dataset.odprogramme === undefined) return;
+            if (fromTile && direction === 'left' && node.dataset.odletter !== undefined) return;
             var r = node.getBoundingClientRect();
             var x = r.left + r.width / 2;
             var y = r.top + r.height / 2;
@@ -709,7 +715,7 @@
         var catChip = state.od.focusCat &&
             findByData('[data-odcat]', 'odcat', state.od.focusCat);
         var firstTile = els.view.querySelector('[data-odprogramme]');
-        setFocus(keep || catChip || firstTile || firstFocus(), false);
+        setFocus(keep || firstTile || catChip || firstFocus(), !!keep);
         state.od.programmeKey = '';
         state.od.focusCat = '';
     }
