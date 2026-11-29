@@ -50,14 +50,26 @@
         udiaeresis: 'ü', Udiaeresis: 'Ü'
     };
 
+    // String.fromCodePoint throws for an out-of-range number, and one bad
+    // entity in one card used to abort the whole page parse. Leave anything
+    // that is not a real Unicode scalar as the text the page wrote.
+    function entityChar(text, radix) {
+        var cp = parseInt(text, radix);
+        if (!isFinite(cp) || cp < 0 || cp > 0x10FFFF) return null;
+        if (cp >= 0xD800 && cp <= 0xDFFF) return null;
+        return String.fromCodePoint(cp);
+    }
+
     function decodeEntities(value) {
         if (!value) return '';
         return String(value)
-            .replace(/&#x([0-9a-f]+);/gi, function (_, hex) {
-                return String.fromCodePoint(parseInt(hex, 16));
+            .replace(/&#x([0-9a-f]+);/gi, function (whole, hex) {
+                var ch = entityChar(hex, 16);
+                return ch === null ? whole : ch;
             })
-            .replace(/&#(\d+);/g, function (_, dec) {
-                return String.fromCodePoint(parseInt(dec, 10));
+            .replace(/&#(\d+);/g, function (whole, dec) {
+                var ch = entityChar(dec, 10);
+                return ch === null ? whole : ch;
             })
             .replace(/&([a-z][a-z0-9]+);/gi, function (whole, name) {
                 return Object.prototype.hasOwnProperty.call(ENTITIES, name) ? ENTITIES[name] : whole;

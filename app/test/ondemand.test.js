@@ -132,6 +132,22 @@ test('stream URLs that leave https rtp.pt are dropped, never handed to the playe
     assert.equal(episode.dash, '');
 });
 
+test('an out-of-range HTML entity stays as text and never throws', () => {
+    assert.equal(RTP.decodeEntities('a &#99999999; b'), 'a &#99999999; b');
+    assert.equal(RTP.decodeEntities('a &#x110000; b'), 'a &#x110000; b');
+    assert.equal(RTP.decodeEntities('a &#xD800; b'), 'a &#xD800; b');
+    assert.equal(RTP.decodeEntities('A&#231;&#227;o'), 'Ação');
+
+    const html = `
+        <article class="episode-article"><a href="/play/p1/e1/bad" title="Aceder a Bad">
+            <p class="episode-title">Bad &#99999999; title</p></a></article>
+        <article class="episode-article"><a href="/play/p2/e2/good" title="Aceder a Good">
+            <p class="episode-title">Good</p></a></article>`;
+    const cards = RTP.parseCards(html);
+    assert.equal(cards.length, 2);
+    assert.equal(cards[1].name, 'Good');
+});
+
 test('only /play/p paths are fetched', () => {
     assert.equal(RTP.isPlayPath('/play/p16194/jornal-2'), true);
     assert.equal(RTP.isPlayPath('/play/p16194/e970893/jornal-2'), true);
