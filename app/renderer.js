@@ -223,7 +223,7 @@
         if (!node) return;
         if (node.dataset.nav) { showScreen(node.dataset.nav); return; }
         if (node.dataset.action === 'retry') { boot(); return; }
-        if (node.dataset.action === 'odretry') { loadOndemand(); return; }
+        if (node.dataset.action === 'odretry') { retryOndemand(); return; }
         if (node.dataset.action === 'odretryprogramme') { openProgramme(state.od.programmeKey); return; }
         if (node.dataset.action === 'odback') { renderOndemand(); return; }
         if (node.dataset.action === 'odbacklive') { renderLive(); return; }
@@ -585,10 +585,38 @@
         setFocus(els.view.querySelector('[data-action="odbacklive"]'), false);
     }
 
+    // A category list is cheap to keep but not for a whole evening: "Recent"
+    // moves through the day. Keep it long enough for browsing between screens.
+    var OD_CACHE_MS = 10 * 60 * 1000;
+
+    function odCacheGet(id) {
+        var entry = state.od.cache[id];
+        if (!entry) return null;
+        if (Date.now() - entry.at > OD_CACHE_MS) {
+            delete state.od.cache[id];
+            return null;
+        }
+        return entry.programmes;
+    }
+
+    function odCacheSet(id, programmes) {
+        // An empty list is usually a half-loaded page, not a category with
+        // nothing in it. Do not make it permanent for the session.
+        if (!programmes.length) return;
+        state.od.cache[id] = { programmes: programmes, at: Date.now() };
+    }
+
+    function retryOndemand() {
+        var id = state.od.pendingCategory;
+        if (id && id !== 'recent') selectOdCategory(id);
+        else loadOndemand();
+    }
+
     function loadOndemand() {
         if (state.od.loading) return;
         var token = ++state.od.token;
         state.od.loading = true;
+        state.od.pendingCategory = 'recent';
         renderOdLoading();
         bridge.get(RTP.recentUrl()).then(function (html) {
             if (token !== state.od.token) return;
@@ -603,7 +631,9 @@
                 }
                 return;
             }
-            state.od.cache = { recent: programmes };
+            state.od.cache = {};
+            odCacheSet('recent', programmes);
+            state.od.pendingCategory = '';
             state.od.category = 'recent';
             state.od.programmes = programmes;
             state.od.letter = 'All';
@@ -613,6 +643,7 @@
             if (token !== state.od.token) return;
             state.od.loading = false;
             state.od.loaded = false;
+            state.od.pendingCategory = 'recent';
             if (state.screen === 'ondemand') {
                 renderOndemandProblem('The programme list did not answer. Check the network, then try again.');
             }
@@ -671,9 +702,11 @@
         state.od.letter = 'All';
         state.od.programmeKey = '';
         state.od.focusCat = id;
-        if (state.od.cache[id]) {
+        state.od.pendingCategory = '';
+        var cached = odCacheGet(id);
+        if (cached) {
             state.od.category = id;
-            state.od.programmes = state.od.cache[id];
+            state.od.programmes = cached;
             renderOndemand();
             return;
         }
@@ -687,13 +720,22 @@
         bridge.get(url).then(function (html) {
             if (token !== state.od.token) return;
             var programmes = RTP.parseProgrammes(html);
-            state.od.cache[id] = programmes;
+            if (!programmes.length) {
+                state.od.pendingCategory = id;
+                if (state.screen === 'ondemand') {
+                    renderOndemandProblem('That category came back empty. RTP may be changing that page; try again.');
+                }
+                return;
+            }
+            odCacheSet(id, programmes);
+            state.od.pendingCategory = '';
             state.od.category = id;
             state.od.focusCat = id;
             state.od.programmes = programmes;
             if (state.screen === 'ondemand') renderOndemand();
         }).catch(function () {
             if (token !== state.od.token) return;
+            state.od.pendingCategory = id;
             if (state.screen === 'ondemand') {
                 renderOndemandProblem('That category did not answer. Check the network, then try again.');
             }
