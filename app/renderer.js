@@ -88,6 +88,7 @@
         overlay: false,
         focused: null,
         focusMemory: {},
+        inputKind: 'pad',
         todayKey: RTP.datePath(new Date()),
         playerKind: 'live',
         playerEpisode: null,
@@ -1343,6 +1344,15 @@
             !els.pmessage.classList.contains('show');
     }
 
+    function playerOverlayActive() {
+        return state.screen === 'player' && !els.pmessage.classList.contains('show');
+    }
+
+    function playerControlFocused() {
+        return !!state.focused && !!state.focused.dataset.paction &&
+            els.poverlay.contains(state.focused);
+    }
+
     var overlayTimer = null;
 
     function clearOverlayHide() {
@@ -1352,21 +1362,27 @@
         }
     }
 
-    // The overlay is useful after a press, not for the whole programme. Hide it
-    // four seconds later, but keep it up while the video is paused so the
-    // paused frame still says where it is.
+    // The overlay is useful after a press, not for the whole programme or
+    // channel. Hide it four seconds later. On demand it stays up while paused
+    // so the paused frame still says where it is.
     function armOverlayHide() {
         clearOverlayHide();
-        if (!ondemandActive() || els.video.paused) return;
+        if (!playerOverlayActive()) return;
+        if (state.playerKind === 'ondemand' && els.video.paused) return;
         overlayTimer = setTimeout(function () {
             overlayTimer = null;
-            if (!ondemandActive() || els.video.paused) return;
+            if (!playerOverlayActive()) return;
+            if (state.playerKind === 'ondemand' && els.video.paused) return;
             setOverlay(false);
         }, 4000);
     }
 
+    function showPlayerOverlay() {
+        if (playerOverlayActive()) setOverlay(true);
+    }
+
     function toggleOverlay() {
-        if (state.screen !== 'player' || els.pmessage.classList.contains('show')) return;
+        if (!playerOverlayActive()) return;
         setOverlay(!state.overlay);
     }
 
@@ -1601,6 +1617,11 @@
 
     // ----- input -------------------------------------------------------------
 
+    function setInputKind(kind) {
+        state.inputKind = kind;
+        document.body.classList.toggle('pointer', kind === 'pointer');
+    }
+
     function ok() {
         if (state.screen === 'player') {
             if (els.pmessage.classList.contains('show')) {
@@ -1628,6 +1649,8 @@
 
     document.addEventListener('keydown', function (event) {
         var key = event.key;
+        setInputKind('key');
+        if (state.screen === 'player' && key.indexOf('Arrow') === 0) showPlayerOverlay();
         if (state.screen === 'player' && state.playerKind === 'live' && /^[1-9]$/.test(key)) {
             jumpToNumber(key);
             event.preventDefault();
@@ -1673,6 +1696,8 @@
     };
 
     function buttonDown(index) {
+        setInputKind('pad');
+        if (state.screen === 'player' && index >= 12 && index <= 15) showPlayerOverlay();
         if (index === 0) ok();
         else if (index === 1) back();
         else if (index === 3) toggleOverlay();
@@ -1760,8 +1785,8 @@
 
     els.video.addEventListener('playing', function () {
         state.videoStarted = true;
-        if (state.screen === 'player' && state.playerKind === 'ondemand' && state.overlay) {
-            renderPlayerOverlay();
+        if (state.screen === 'player' && state.overlay) {
+            if (state.playerKind === 'ondemand') renderPlayerOverlay();
             armOverlayHide();
         }
     });
