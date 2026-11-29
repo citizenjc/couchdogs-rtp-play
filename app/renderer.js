@@ -72,6 +72,7 @@
         guidePending: new Map(),
         hls: null,
         directMedia: false,
+        videoStarted: false,
         overlay: false,
         focused: null,
         todayKey: RTP.datePath(new Date()),
@@ -91,6 +92,7 @@
             focusCat: '',
             focusSeason: '',
             focusMore: false,
+            focusEpisode: '',
             moreBusy: false,
             moreError: false,
             pendingCategory: '',
@@ -262,7 +264,7 @@
 
     function playerHints() {
         if (state.playerKind === 'ondemand') {
-            setHints([['A / Enter', 'Play / pause'], ['← →', 'Seek'], ['B / Esc', 'Back']]);
+            setHints([['A / Enter', 'Play / pause'], ['← →', 'Seek'], ['Y', 'Info'], ['B / Esc', 'Back']]);
             return;
         }
         setHints([['A / Enter', 'Info'], ['B / Esc', 'Back'], ['LB / RB', 'Channel'], ['1-9', 'Jump']]);
@@ -571,6 +573,8 @@
             '<p class="note">' + escapeHtml(text) + '</p>' +
             '<div class="grid">' +
             actionTile('odretry', 'Try again', 'Fetch this list again') +
+            (state.od.loaded
+                ? actionTile('odback', 'Back to list', 'Keep the programmes already loaded') : '') +
             '</div>' + odAbout();
         setFocus(els.view.querySelector('[data-action="odretry"]'), false);
     }
@@ -883,14 +887,17 @@
 
         var keep = state.od.episodeKey &&
             findByData('[data-odeepisode]', 'odeepisode', state.od.episodeKey);
+        var newRow = state.od.focusEpisode &&
+            findByData('[data-odeepisode]', 'odeepisode', state.od.focusEpisode);
         var seasonChip = state.od.focusSeason &&
             findByData('[data-odseason]', 'odseason', state.od.focusSeason);
         var moreTile = state.od.focusMore && els.view.querySelector('[data-odmore]');
-        setFocus(keep || seasonChip || moreTile ||
+        setFocus(newRow || keep || seasonChip || moreTile ||
             els.view.querySelector('[data-odeepisode]') ||
             els.view.querySelector('[data-odmore]') ||
             els.view.querySelector('[data-action="odback"]') || firstFocus(), false);
         state.od.focusSeason = '';
+        state.od.focusEpisode = '';
         state.od.focusMore = false;
     }
 
@@ -905,14 +912,19 @@
         state.od.focusMore = true;
         renderProgramme();
         bridge.get(url).then(function (html) {
-            if (token !== state.od.token || state.screen !== 'programme' || state.od.programme !== programme) return;
+            // The viewer may have started an episode while this was in flight.
+            // Accept the page as long as this is still the same programme, and
+            // only repaint when the programme screen is the current one.
+            if (token !== state.od.token || state.od.programme !== programme) return;
             var page = RTP.parseEpisodePage(html);
             state.od.moreBusy = false;
             var seen = {};
             programme.episodes.forEach(function (episode) { seen[episode.id] = true; });
+            var firstNew = '';
             page.episodes.forEach(function (episode) {
                 if (!seen[episode.id]) {
                     seen[episode.id] = true;
+                    if (!firstNew) firstNew = episode.path;
                     programme.episodes.push(episode);
                 }
             });
@@ -920,14 +932,19 @@
             programme.lastId = page.lastId || '';
             if (page.total) programme.total = page.total;
             if (!page.episodes.length) programme.lastId = '';
-            state.od.focusMore = true;
-            renderProgramme();
+            if (state.screen === 'programme') {
+                state.od.focusEpisode = firstNew;
+                state.od.focusMore = !firstNew;
+                renderProgramme();
+            }
         }).catch(function () {
-            if (token !== state.od.token || state.screen !== 'programme' || state.od.programme !== programme) return;
+            if (token !== state.od.token || state.od.programme !== programme) return;
             state.od.moreBusy = false;
             state.od.moreError = true;
-            state.od.focusMore = true;
-            renderProgramme();
+            if (state.screen === 'programme') {
+                state.od.focusMore = true;
+                renderProgramme();
+            }
         });
     }
 
@@ -1053,6 +1070,8 @@
 
     function stopPlayback() {
         state.directMedia = false;
+        state.videoStarted = false;
+        clearOverlayHide();
         if (state.hls) {
             state.hls.destroy();
             state.hls = null;
@@ -1071,12 +1090,38 @@
             !els.pmessage.classList.contains('show');
     }
 
+    var overlayTimer = null;
+
+    function clearOverlayHide() {
+        if (overlayTimer) {
+            clearTimeout(overlayTimer);
+            overlayTimer = null;
+        }
+    }
+
+    // The overlay is useful after a press, not for the whole programme. Hide it
+    // four seconds later, but keep it up while the video is paused so the
+    // paused frame still says where it is.
+    function armOverlayHide() {
+        clearOverlayHide();
+        if (!ondemandActive() || els.video.paused) return;
+        overlayTimer = setTimeout(function () {
+            overlayTimer = null;
+            if (!ondemandActive() || els.video.paused) return;
+            setOverlay(false);
+        }, 4000);
+    }
+
+    function toggleOverlay() {
+        if (state.screen !== 'player' || els.pmessage.classList.contains('show')) return;
+        setOverlay(!state.overlay);
+    }
+
     function togglePlayback() {
         if (!ondemandActive()) return;
         if (els.video.paused) els.video.play().catch(function () { /* not ready yet */ });
         else els.video.pause();
         setOverlay(true);
-        renderPlayerOverlay();
     }
 
     function seekBy(seconds) {
@@ -1087,7 +1132,6 @@
         if (isFinite(duration) && duration > 0) next = Math.min(duration - 0.25, next);
         video.currentTime = Math.max(0, next);
         setOverlay(true);
-        renderPlayerOverlay();
     }
 
     function timecode(seconds) {
@@ -1213,7 +1257,12 @@
     function setOverlay(show) {
         state.overlay = !!show;
         els.poverlay.classList.toggle('show', state.overlay);
-        if (state.overlay && state.screen === 'player') renderPlayerOverlay();
+        if (state.overlay && state.screen === 'player') {
+            renderPlayerOverlay();
+            armOverlayHide();
+        } else {
+            clearOverlayHide();
+        }
     }
 
     function renderPlayerOverlay() {
@@ -1224,6 +1273,7 @@
             var bits = [];
             if (episode.programme && episode.programme !== episode.title) bits.push(episode.programme);
             if (episode.date) bits.push(episode.date);
+            if (state.videoStarted && els.video.paused && !els.video.ended) bits.push('Paused');
             bits.push(ondemandPosition());
             els.pnext.textContent = bits.join(' · ');
             return;
@@ -1344,7 +1394,7 @@
         else if (key === 'PageDown') { if (state.screen === 'player' && state.playerKind === 'live') channelStep(1); event.preventDefault(); }
         else if (key === 'g' || key === 'G') { if (state.screen !== 'player') showScreen('guide'); event.preventDefault(); }
         else if (key === 'l' || key === 'L') { if (state.screen !== 'player') showScreen('live'); event.preventDefault(); }
-        else if (key === 'i' || key === 'I') { if (state.screen === 'player') setOverlay(!state.overlay); event.preventDefault(); }
+        else if (key === 'i' || key === 'I') { if (state.screen === 'player') toggleOverlay(); event.preventDefault(); }
     });
 
     document.addEventListener('click', function (event) {
@@ -1363,6 +1413,7 @@
     function buttonDown(index) {
         if (index === 0) ok();
         else if (index === 1) back();
+        else if (index === 3) toggleOverlay();
         else if (index === 4) { if (state.screen === 'player' && state.playerKind === 'live') channelStep(-1); }
         else if (index === 5) { if (state.screen === 'player' && state.playerKind === 'live') channelStep(1); }
         else if (index === 12) moveFocus('up');
@@ -1433,6 +1484,21 @@
     // The overlay's position line follows playback while it is open; the
     // 15-second tick is too coarse for a seek to feel like it worked.
     els.video.addEventListener('timeupdate', function () {
+        if (state.screen === 'player' && state.playerKind === 'ondemand' && state.overlay) {
+            renderPlayerOverlay();
+        }
+    });
+
+    els.video.addEventListener('playing', function () {
+        state.videoStarted = true;
+        if (state.screen === 'player' && state.playerKind === 'ondemand' && state.overlay) {
+            renderPlayerOverlay();
+            armOverlayHide();
+        }
+    });
+
+    els.video.addEventListener('pause', function () {
+        clearOverlayHide();
         if (state.screen === 'player' && state.playerKind === 'ondemand' && state.overlay) {
             renderPlayerOverlay();
         }

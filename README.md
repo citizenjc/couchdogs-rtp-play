@@ -96,12 +96,13 @@ season's first page of episodes; "Load older episodes" follows the page's
 mouse. The count says how many episodes are loaded and, when RTP publishes it,
 the real total, for example "Showing 12 of 327 episodes". Clear video goes
 through the same hls.js player, and a radio episode is a plain MP3 in the same
-video element. On demand, A pauses or resumes and Left/Right seek back ten or
-forward thirty seconds, with the position in the overlay. The parser takes the
-last real player block on the page, cut at its own closing brace: RTP pages
-also carry older, commented-out configs and a later block must not override
-the one being played. Stream URLs must be https on `rtp.pt`, and the last
-check before playback refuses anything else.
+video element. On demand, A pauses or resumes, Left/Right seek back ten or
+forward thirty seconds, and Y toggles the info overlay, which hides itself
+after four seconds while playing and stays up while paused. The parser takes
+the last real player block on the page, cut at its own closing brace: RTP
+pages also carry older, commented-out configs and a later block must not
+override the one being played. Stream URLs must be https on `rtp.pt`, and the
+last check before playback refuses anything else.
 
 An episode marked `drm: true` (or carrying `fps` / `drm-dash` URLs) is not
 attempted. The player says "This one needs protected playback, not supported
