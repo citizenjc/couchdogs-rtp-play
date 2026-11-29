@@ -1170,6 +1170,7 @@
         stopPlayback();
         clearFocus();
         showMessage('Loading episode…', { retry: false, backText: 'Back' });
+        messageHints();
 
         bridge.get(RTP.playUrl(path)).then(function (html) {
             if (token !== state.playerToken || state.screen !== 'player' || state.playerKind !== 'ondemand') return;
@@ -1198,6 +1199,7 @@
                 return;
             }
             hideMessage();
+            playerHints();
             setOverlay(true);
             renderPlayerOverlay();
             playUrl(episode.hls, token);
