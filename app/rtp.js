@@ -398,7 +398,10 @@
     function slugOf(path) {
         var bits = String(path || '').split('/');
         var slug = bits[bits.length - 1] || '';
-        if (/^e\d+$/i.test(slug)) slug = bits[bits.length - 2] || '';
+        if (/^e\d+$/i.test(slug)) {
+            var previous = bits[bits.length - 2] || '';
+            slug = /^p\d+$/i.test(previous) ? '' : previous;
+        }
         return slug;
     }
 
@@ -418,7 +421,7 @@
     // filter. Use the slug for the words, and take accented spellings from
     // the card title when the same word appears there.
     function nameFromSlug(path) {
-        return slugOf(path).split('-').filter(Boolean).map(function (word, index) {
+        return slugOf(path).split(/[-_]+/).filter(Boolean).map(function (word, index) {
             if (index > 0 && Object.prototype.hasOwnProperty.call(SMALL_WORDS, word)) return word;
             return titleCase(word);
         }).join(' ');
@@ -518,7 +521,8 @@
     // The slug is stable across seasons, so name + slug is the programme,
     // where the p-id alone would show it twice.
     function programmeKey(card) {
-        return plainText(card.name).replace(/[^a-z0-9]/g, '') + '|' + slugOf(card.path);
+        var slug = slugOf(card.path) || card.id;
+        return plainText(card.name).replace(/[^a-z0-9]/g, '') + '|' + slug;
     }
 
     function parseProgrammes(html) {

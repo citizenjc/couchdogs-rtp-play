@@ -280,6 +280,19 @@ test('stream URLs that leave https rtp.pt are dropped, never handed to the playe
     assert.equal(episode.dash, '');
 });
 
+test('a slugless or underscored episode path still becomes a card', () => {
+    const [bare] = RTP.parseCards(
+        '<article class="episode-article"><a href="/play/p1/e5"></a></article>');
+    assert.equal(bare.id, 'p1');
+    assert.equal(bare.episodeId, '5');
+    assert.equal(bare.path, '/play/p1');
+
+    const [underscored] = RTP.parseCards(
+        '<article class="episode-article"><a href="/play/p2/e6/some_slug"></a></article>');
+    assert.equal(underscored.path, '/play/p2/some_slug');
+    assert.equal(underscored.name, 'Some Slug');
+});
+
 test('an out-of-range HTML entity stays as text and never throws', () => {
     assert.equal(RTP.decodeEntities('a &#99999999; b'), 'a &#99999999; b');
     assert.equal(RTP.decodeEntities('a &#x110000; b'), 'a &#x110000; b');
