@@ -1,7 +1,7 @@
 {
   "name": "couchdogs-rtp-play",
   "productName": "RTP Play",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "description": "Unofficial controller-first app for RTP Play's live channels, guide and on-demand programmes.",
   "license": "MIT",
