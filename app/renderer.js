@@ -148,6 +148,7 @@
             searchBusy: false,
             searchError: false,
             focusSearchResult: false,
+            landAtTop: false,
             token: 0
         }
     };
@@ -1596,9 +1597,14 @@
         var searchInput = search && els.view.querySelector('[data-searchinput]');
         var focusResult = search && state.od.focusSearchResult && firstTile;
         setFocus(focusResult || keep || firstTile || searchInput || catChip || firstFocus(), !!keep);
+        // A letter jump asked for the chosen programme to be the first thing
+        // on screen, so put it at the top once the grid exists rather than
+        // leaving it wherever "nearest" scrolling found room.
+        if (keep && state.od.landAtTop) scrollTileToTop(keep);
         state.od.programmeKey = '';
         state.od.focusCat = '';
         state.od.focusSearchResult = false;
+        state.od.landAtTop = false;
         if (listing && !listing.done && !listing.busy && visible.length < 8) loadMoreList();
     }
 
@@ -1667,6 +1673,18 @@
 
     function gridTiles() {
         return Array.prototype.slice.call(els.view.querySelectorAll('.odgrid [data-odprogramme]'));
+    }
+
+    // A letter jump must show the letter's first programme, not the page before
+    // it: the window keeps that page so the list can grow upwards, so scroll it
+    // out of the way. Align to the grid's padding edge so the focus ring keeps
+    // the room the padding is for.
+    function scrollTileToTop(tile) {
+        var grid = tile.parentNode;
+        while (grid && !(grid.classList && grid.classList.contains('odgrid'))) grid = grid.parentNode;
+        if (!grid) return;
+        var pad = parseFloat(getComputedStyle(grid).paddingTop) || 0;
+        grid.scrollTop += tile.getBoundingClientRect().top - grid.getBoundingClientRect().top - pad;
     }
 
     function gridColumns(tiles) {
@@ -1856,12 +1874,15 @@
             var programmes = state.od.programmes;
             var target = programmes[index >= 0 ? index : programmes.length - 1];
             state.od.programmeKey = target ? target.path : '';
+            state.od.landAtTop = true;
             listing.jumping = false;
             renderOndemand();
         }
-        // Already in the window: the loaded part starts at or before the
-        // letter and holds it (or RTP has no more).
-        var startsBefore = (listing.pageStart || 1) <= 1 || azRank(state.od.programmes[0]) <= rank;
+        // Already in the window: the loaded part starts strictly before the
+        // letter and holds it (or RTP has no more). A window that starts on
+        // the letter itself may be missing its very first page, so it is
+        // rebuilt from the page before instead of landing part way in.
+        var startsBefore = (listing.pageStart || 1) <= 1 || azRank(state.od.programmes[0]) < rank;
         if (startsBefore && (firstWith() >= 0 || listing.done)) { land(); return; }
         if (listing.jumping) return;
         listing.jumping = true;
