@@ -116,8 +116,12 @@ header { position: relative; }
     margin: -3.3vh 1.2vh 0 0;
 }
 .pointer .backchip.on { display: flex; }
-/* Over the player it shows with the overlay and goes with it. */
-.playerback { position: absolute; left: 2vw; top: 2vh; z-index: 12; }
+/* Over the player it shows with the overlay and goes with it. The screen's
+   top-left corner, 10.7vh wide and 10vh tall (Couchdogs' logo block), is the
+   console's: a phone with no pad gets its menu badge there, a 48 px circle
+   centred 5.3vh in and 6vh down. The chip sits just right of that block, on
+   the badge's line, so a tap meant for one never lands on the other. */
+.playerback { position: absolute; left: 12vh; top: 2.7vh; z-index: 12; }
 .pointer #player.ovl:not(.msg) .playerback { display: flex; }
 
 /* The page under the header. It scrolls; focus brings an item into view. */

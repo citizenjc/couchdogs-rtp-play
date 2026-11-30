@@ -96,6 +96,14 @@ const routes = require('./routes.js');
     r.ok(await page.evaluate(() => document.getElementById('poverlay').classList.contains('show')), 'the overlay is up on start');
     r.ok(await shown('#pback'), 'the player chip shows with the overlay');
     r.ok(!(await shown('#backchip')), 'the header chip is not drawn over the player');
+    // Couchdogs' logo block (115.2 x 108 px at 1080 lines) holds a phone's
+    // menu badge: the player chip must stay out of it.
+    const pback = await page.evaluate(() => {
+        const rect = document.getElementById('pback').getBoundingClientRect();
+        const unit = window.innerHeight / 1080;
+        return { left: rect.left, top: rect.top, bottom: rect.bottom, corner: 115.2 * unit };
+    });
+    r.ok(pback.left >= pback.corner, 'the player chip is clear of the menu badge corner (left ' + pback.left + ')');
     await page.evaluate(() => document.getElementById('poverlay').classList.remove('show'));
     await page.evaluate(() => window.__rtpApp.state.overlay = false);
     await page.evaluate(() => document.dispatchEvent(new Event('pointerdown')));
