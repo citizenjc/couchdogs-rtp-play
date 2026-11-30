@@ -1253,6 +1253,14 @@
     var OD_CACHE_MS = 10 * 60 * 1000;
     var OD_MAX_PAGES = 400;
 
+    // A category's letter row is only complete once its pages are read. Real
+    // categories run to a few dozen pages (measured: 47 for Desporto, 137 for
+    // Informação, 400+ for Tema), but every letter they have shows up well
+    // before the end: Tema has all of them by page 73. Read the rest in the
+    // background up to this cap, or until every letter is known, and no
+    // further. A letter the viewer asks for still keeps loading past it.
+    var OD_LETTER_SCAN_PAGES = 96;
+
     function listingDefinition(id) {
         if (id === 'recent') return { url: RTP.recentUrl(), kind: 'list' };
         if (id === 'az') return { url: RTP.azUrl(), kind: 'list' };
@@ -1277,7 +1285,8 @@
             id: id, url: definition.url, kind: definition.kind, endpoint: definition.endpoint || '',
             query: definition.query || '', maxPages: definition.maxPages || OD_MAX_PAGES,
             programmes: [], seen: {}, lastId: '', category: '', listType: 'recent', page: 1,
-            done: false, busy: false, error: false, shelves: [], shelfIndex: 0, at: Date.now()
+            done: false, busy: false, error: false, shelves: [], shelfIndex: 0, at: Date.now(),
+            scanning: false, scanDone: false, wantLetter: '', lettersKnown: false
         };
     }
 
@@ -1437,16 +1446,16 @@
 
     function odLettersFor(listing) {
         // The A-Z index offers every letter: a letter loads pages until it
-        // arrives. Any other list offers the letters it has.
+        // arrives. Any other list offers the letters it has, except a category
+        // that is still being read: seed every letter so the row is complete
+        // from the first frame, then narrow it once the pages say which ones
+        // the category really has.
         if (listing && listing.id === 'az') return LETTER_RANK.split('');
-        var present = {};
-        state.od.programmes.forEach(function (programme) {
-            present[RTP.letterOf(programme.name)] = true;
-        });
-        if (state.od.letter !== 'All' && !present[state.od.letter]) state.od.letter = 'All';
-        return ['All'].concat('ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').filter(function (letter) {
-            return present[letter];
-        }));
+        var present = RTP.lettersPresent(state.od.programmes);
+        if (listing && isLetterScanCategory(listing) && !listing.lettersKnown) {
+            return ['All'].concat('ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split(''));
+        }
+        return ['All'].concat(present);
     }
 
     function odStatusHtml(listing) {
@@ -1632,6 +1641,7 @@
             state.od.category = id;
             state.od.programmes = cached.programmes;
             renderOndemand();
+            startLetterScan(cached);
             return;
         }
         var listing = newListing(id);
@@ -1658,7 +1668,10 @@
                 state.od.category = id;
                 state.od.focusCat = id;
                 state.od.programmes = listing.programmes;
-                if (state.screen === 'ondemand') renderOndemand();
+                if (state.screen === 'ondemand') {
+                    renderOndemand();
+                    startLetterScan(listing);
+                }
             });
         }).catch(function () {
             if (token !== state.od.token) return;
@@ -1741,6 +1754,9 @@
     function refreshLetters(listing) {
         var row = els.view.querySelector('.letters');
         if (!row || !listing || listing.id === 'az') return;
+        // A category still being read already shows every letter; rebuild only
+        // once the pages say which ones it really has.
+        if (isLetterScanCategory(listing) && !listing.lettersKnown) return;
         if (state.focused && row.contains(state.focused)) return;
         row.innerHTML = odLettersFor(listing).map(odLetterChip).join('');
     }
@@ -1776,9 +1792,9 @@
                 appendTiles(added);
                 // A page that left the grid short (a letter filter, a page of
                 // programmes already listed) must not leave it stuck there.
-                if (state.od.letter === 'All' || listing.id === 'az') {
-                    if (!enough) maybeLoadMore();
-                }
+                // MaybeLoadMore already stops at the end, on an error, and when
+                // the focused card has a full screen of cards below it.
+                if (!enough) maybeLoadMore();
             }
             return added;
         }).catch(function () {
@@ -1787,6 +1803,104 @@
             if (state.screen === 'ondemand' && currentListing() === listing) refreshListStatus();
             return [];
         });
+    }
+
+    // ----- a category's letter row -------------------------------------------
+    //
+    // A category is paged, so its letter row would otherwise only grow as the
+    // viewer scrolls. Seed the row with every letter at once, read the rest of
+    // the category in the background page by page, and narrow the row to the
+    // letters the pages really hold once they are known. Stop as soon as every
+    // letter is present: pages after that cannot add a chip.
+
+    // One page only, so the letter row can grow page by page.
+    function loadOnePage(listing) {
+        listing.busy = true;
+        listing.error = false;
+        return loadListPage(listing).then(function (added) {
+            listing.busy = false;
+            if (state.screen === 'ondemand' && currentListing() === listing) appendTiles(added);
+            return added;
+        }).catch(function () {
+            listing.busy = false;
+            listing.error = true;
+            if (state.screen === 'ondemand' && currentListing() === listing) refreshListStatus();
+            return [];
+        });
+    }
+
+    // Only a paged list is read ahead. Recentes is the whole catalogue, so its
+    // scan would cost far more traffic than a category; the A-Z index has its
+    // own way in; a hub loads shelves, not pages, and keeps its own behaviour.
+    function isLetterScanCategory(listing) {
+        return !!listing && listing.kind === 'list' &&
+            listing.id !== 'recent' && listing.id !== 'az';
+    }
+
+    function startLetterScan(listing) {
+        if (!isLetterScanCategory(listing) || listing.scanning || listing.scanDone) return;
+        listing.scanning = true;
+        step();
+
+        function step() {
+            if (!listing.scanning) return;
+            if (state.screen !== 'ondemand' || currentListing() !== listing) {
+                listing.scanning = false;
+                return;
+            }
+            // A wanted letter may be past the normal cap: the viewer is
+            // waiting for that letter, so read to the list's own limit.
+            var cap = listing.wantLetter ? listing.maxPages : OD_LETTER_SCAN_PAGES;
+            if (listing.done || listing.error || listing.page >= cap ||
+                    (!listing.wantLetter && RTP.hasAllLetters(listing.programmes))) {
+                listing.scanning = false;
+                listing.scanDone = true;
+                // The pages now say which letters the category really has, so
+                // the seeded row can drop the ones it does not.
+                listing.lettersKnown = listing.done || RTP.hasAllLetters(listing.programmes);
+                if (listing.wantLetter) {
+                    if (listing.error) {
+                        listing.wantLetter = '';
+                        showToast(T('od.moreError'), 3000);
+                    } else {
+                        showWantedLetter(listing);
+                    }
+                } else if (listing.lettersKnown) {
+                    refreshLetters(listing);
+                }
+                return;
+            }
+            if (listing.busy) { setTimeout(step, 120); return; }
+            loadOnePage(listing).then(function () {
+                if (!listing.scanning) return;
+                // Show the wanted letter as soon as it has a card; the scan
+                // still finishes the row in the background.
+                if (listing.wantLetter &&
+                        !RTP.letterNeedsMore(listing.programmes, listing.wantLetter, listing.done)) {
+                    showWantedLetter(listing);
+                }
+                step();
+            });
+        }
+    }
+
+    // The viewer picked a letter that has no card in the pages read so far.
+    // The scan keeps reading for it and this shows it once one arrives.
+    function showWantedLetter(listing) {
+        var letter = listing.wantLetter;
+        if (!letter) return;
+        listing.wantLetter = '';
+        landOnLetter(letter);
+    }
+
+    // The chosen letter's first programme, focused and at the top of the grid,
+    // the same landing the A-Z jump uses.
+    function landOnLetter(letter) {
+        var first = RTP.filterByLetter(state.od.programmes, letter)[0];
+        state.od.letter = letter;
+        state.od.programmeKey = first ? first.path : '';
+        state.od.landAtTop = !!first;
+        renderOndemand();
     }
 
     // ----- A-Z ---------------------------------------------------------------
@@ -1921,11 +2035,28 @@
     function selectOdLetter(letter) {
         var listing = currentListing();
         if (listing && listing.id === 'az') { jumpToLetter(letter); return; }
-        state.od.letter = letter;
         state.od.focusCat = '';
-        renderOndemand();
-        var chip = findByData('[data-odletter]', 'odletter', letter);
-        if (chip) setFocus(chip, false);
+        if (letter === 'All') {
+            if (listing) listing.wantLetter = '';
+            state.od.letter = 'All';
+            state.od.programmeKey = '';
+            renderOndemand();
+            var all = findByData('[data-odletter]', 'odletter', 'All');
+            if (all) setFocus(all, false);
+            return;
+        }
+        var has = RTP.filterByLetter(state.od.programmes, letter).length > 0;
+        if (!has && listing && !listing.done && isLetterScanCategory(listing)) {
+            // Keep the current grid while pages for the letter are read; an
+            // empty grid would claim the letter has nothing when it may not.
+            listing.wantLetter = letter;
+            showToast(T('od.findingLetter', { letter: letter }), 2500);
+            listing.scanDone = false;
+            startLetterScan(listing);
+            return;
+        }
+        if (listing) listing.wantLetter = '';
+        landOnLetter(letter);
     }
 
     function renderProgrammeProblem(text) {
@@ -3264,7 +3395,9 @@
             setFocus: setFocus,
             moveFocus: moveFocus,
             showScreen: showScreen,
-            openChannel: openChannel
+            openChannel: openChannel,
+            selectOdCategory: selectOdCategory,
+            selectOdLetter: selectOdLetter
         };
     }
 

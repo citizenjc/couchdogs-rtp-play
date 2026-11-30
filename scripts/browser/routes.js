@@ -52,6 +52,29 @@ function azPage(n) {
     return '<main id="main"><div id="listProgramsContent">' + html + "<div class='last_id sr-only'>" + (700000 - n) + '</div></div></main>' + script;
 }
 
+// A synthetic category of 26 pages of 12 programmes, one letter per page, so
+// the first screen cannot hold them all: every letter past A is on a page the
+// viewer has not scrolled to.
+function categoryPage(n, opts) {
+    const pages = (opts && opts.pages) || 26;
+    if (n < 1 || n > pages) return '';
+    const letter = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[(n - 1) % 26];
+    let html = '';
+    for (let i = 0; i < 12; i++) {
+        const slug = letter.toLowerCase() + '-prog-' + n + '-' + i;
+        const title = letter + ' Programa ' + n + ' ' + i;
+        html += '<article class="col-xs-6 episode-article"><a href="/play/p' + (9100 + n) + '/e' +
+            (6000 + n * 100 + i) + '/' + slug + '" title="Aceder a ' + title +
+            '" class="episode-item"><p class="episode-title">' + title +
+            '</p><div class="episode-date"></div></a></article>';
+    }
+    const cat = String((opts && opts.category) || 77);
+    const script = n === 1 ? "<script>RTPPLAY.currentHPListCategory = '" + cat +
+        "'; RTPPLAY.currentHPList = 'recent'; RTPPLAY.startPage.programsPage();</script>" : '';
+    return '<main id="main"><div id="listProgramsContent">' + html +
+        "<div class='last_id sr-only'>" + (800000 - n) + '</div></div></main>' + script;
+}
+
 // extra: { url: text | (url) => text } checked first.
 function make(extra) {
     return function route(url) {
@@ -63,6 +86,12 @@ function make(extra) {
             const q = new URLSearchParams(paged[2]);
             const page = Number(q.get('page'));
             if (extra && extra.azSynthetic && q.get('listtype') === 'az' && paged[1] === 'bg_l_pg') return azPage(page);
+            if (extra && extra.categorySynthetic && paged[1] === 'bg_l_pg' &&
+                    q.get('listcategory') === String(extra.categorySynthetic.category)) {
+                const text = categoryPage(page, extra.categorySynthetic);
+                const delay = extra.categorySynthetic.delay || 0;
+                return delay ? new Promise((resolve) => setTimeout(() => resolve(text), delay)) : text;
+            }
             if (page > 2) return '';
             if (paged[1] === 'bg_l_pd') return fixture('listing-podcasts-2.html');
             return fixture(q.get('listtype') === 'az' ? 'listing-az-2.html' : 'listing-recent-2.html');
@@ -114,4 +143,4 @@ function make(extra) {
     };
 }
 
-module.exports = { make, longListing, azPage };
+module.exports = { make, longListing, azPage, categoryPage };

@@ -75,11 +75,18 @@ const routes = require('./routes.js');
     r.ok(subs.every((t) => t === '' || /^Temporada \S+$/.test(t)) && !subs.some((t) => railLabels.has(t.toLowerCase())),
         'no card carries a date or a section name as filler');
 
-    // A category pages too.
+    // A category reads its own pages in the background so its letter row is
+    // complete without the viewer scrolling.
     await pickCategory('Desporto (programas)');
-    const c1 = await tiles();
-    await toEnd();
-    r.ok((await tiles()) > c1 && requested(/listcategory=5&.*page=2/) >= 1, 'a category pages on: ' + c1 + ' -> ' + (await tiles()));
+    let c1 = await tiles();
+    for (let i = 0; i < 20; i++) {
+        await settle();
+        const more = await tiles();
+        if (more === c1) break;
+        c1 = more;
+    }
+    r.ok(c1 > 12 && requested(/listcategory=5&.*page=2/) >= 1,
+        'a category reads its pages by itself: ' + c1 + ' cards');
 
     // A-Z: all letters, a jump loads pages until the letter shows up.
     await pickCategory('A-Z');
@@ -117,9 +124,14 @@ const routes = require('./routes.js');
     await toEnd();
     r.ok((await tiles()) > hubFirst && shelfRequests() > s1, 'a hub loads more shelves when focus nears the end (' + (await tiles()) + ' programmes)');
     await pickCategory('Podcasts');
-    const p1 = await tiles();
-    await toEnd();
-    r.ok((await tiles()) > p1 && requested(/bg_l_pd\//) >= 1, 'Podcasts pages through bg_l_pd: ' + p1 + ' -> ' + (await tiles()));
+    let p1 = await tiles();
+    for (let i = 0; i < 20; i++) {
+        await settle();
+        const more = await tiles();
+        if (more === p1) break;
+        p1 = more;
+    }
+    r.ok(p1 > 12 && requested(/bg_l_pd\//) >= 1, 'Podcasts reads its pages through bg_l_pd: ' + p1 + ' cards');
 
     // A programme's episodes load as focus nears the end of the list.
     await page.evaluate(() => window.__rtpApp.showScreen('ondemand'));

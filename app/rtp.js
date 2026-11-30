@@ -1190,6 +1190,33 @@
         return list.filter(function (programme) { return letterOf(programme.name) === letter; });
     }
 
+    // The letters a loaded list already holds, each once and in the row's own
+    // order (A to Z, then #). The letter row is complete when this holds every
+    // letter: no later page can add another one.
+    var ALL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#';
+
+    function lettersPresent(programmes) {
+        var present = {};
+        (programmes || []).forEach(function (programme) {
+            present[letterOf(programme && programme.name)] = true;
+        });
+        return ALL_LETTERS.split('').filter(function (letter) { return present[letter]; });
+    }
+
+    function hasAllLetters(programmes) {
+        return lettersPresent(programmes).length === ALL_LETTERS.length;
+    }
+
+    // A category keeps loading pages while the chosen letter has no card yet
+    // and RTP may still have more. Once it has a card, or the list is done,
+    // there is nothing left to wait for.
+    function letterNeedsMore(programmes, letter, done) {
+        if (done || !letter || letter === 'All') return false;
+        return !(programmes || []).some(function (programme) {
+            return letterOf(programme && programme.name) === letter;
+        });
+    }
+
     return {
         ORIGIN: ORIGIN,
         EPG_IDS: EPG_IDS,
@@ -1250,6 +1277,9 @@
         episodePageUrl: episodePageUrl,
         parseEpisode: parseEpisode,
         letterOf: letterOf,
-        filterByLetter: filterByLetter
+        filterByLetter: filterByLetter,
+        lettersPresent: lettersPresent,
+        hasAllLetters: hasAllLetters,
+        letterNeedsMore: letterNeedsMore
     };
 }));
