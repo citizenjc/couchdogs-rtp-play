@@ -3,7 +3,7 @@
 An unofficial, controller-first TV app for RTP Play's live channels and guide,
 made for [Couchdogs](https://github.com/citizenjc/couchdogs). It is not made or
 endorsed by RTP, and it uses RTP's public pages and streams the way a browser
-does: no proxy, no DRM, no account and no bundled catalogue or guide data.
+does: no proxy, no account and no bundled catalogue or guide data.
 
 The interface is European Portuguese; the strings live in app/text.js so a
 second locale can be added later. The three tabs are RTP's own words:
@@ -27,9 +27,12 @@ always goes back.
 Arrows/Enter/Escape and the Gamepad API (the virtual Xbox pad Couchdogs gives
 each app) drive the same focus ring.
 
-The app plays RTP's clear streams. It has no DRM: a protected (Widevine or
-FairPlay) episode says so when chosen and B returns to the programme, rather
-than failing silently.
+The app plays RTP's clear streams through hls.js. Protected Widevine episodes,
+and RTP1/RTP2 whose site streams are Widevine DASH, play through shaka-player
+when the build supplies castLabs' Electron for Content Security (the store
+image does): it installs Google's Widevine CDM at first launch. Stock Electron
+has no CDM, and a FairPlay-only item has no Widevine rendition, so those say
+so when chosen and B returns, rather than failing silently.
 
 This repository holds the app source and its releases. The Couchdogs store's
 recipe, icon and Dockerfile live in the
@@ -59,7 +62,8 @@ left, and the selected channel's programmes on the right. Up and Down move
 inside the rail or the programme list, Left and Right cross between them, and
 moving to a channel row loads its programmes for that day. A on a channel row
 or a now-airing programme opens that channel; A on a finished programme with a
-play glyph plays that episode (a protected one says so) and B returns to the
+play glyph plays that episode (a protected one plays through Widevine, or says
+so when the CDM is missing) and B returns to the
 same day and row; A on any other finished or a future programme opens its
 details, and B returns to the row.
 
@@ -142,7 +146,8 @@ npx electron .
 ```
 
 There is no runtime dependency and no build step. `app/` is plain HTML, CSS and
-JS; `app/vendor/` carries hls.js 1.7.4 and Quicksand Bold with their licences.
+JS; `app/vendor/` carries hls.js 1.7.4, shaka-player 4.16.5 and Quicksand Bold
+with their licences.
 
 The layout can be opened in a normal browser with any static server, from the
 repository root:
@@ -171,7 +176,7 @@ what it returns. The app reads:
 | Live channel list | `https://www.rtp.pt/play/direto` | One block per channel with its key, logo and current programme. 13 TV and 12 radio entries on 2026-11-28. |
 | Clear live HLS | `let hls_url` on `/play/direto/<key>` | All channels except RTP1/RTP2 are clear. RTP Notícias uses the DVR path, radio uses `/liveradio/`. |
 | Guide | `https://www.rtp.pt/EPG/json/rtp-channels-page/list-grid/tv/<id>/<D-M-YYYY>/lis` | RTP's own EPG JSON, 8 channels, a week back and the next days. Channel ids are not the page's ids; see `EPG_IDS` in `rtp.js`. An entry that can be watched again carries `watch_again_url`, the episode's own Play address (the `/programa/tv/p<id>` in `url` is the guide's id, not a Play id). |
-| RTP1/RTP2 | `smil:rtp1HD.smil` and `smil:rtp2.smil` | The site's own RTP1/RTP2 HLS is FairPlay and the DASH is Widevine. These older clear renditions still answer; they are undocumented, so the app health-checks the master playlist and shows "This channel is not available right now" instead of a blank player. |
+| RTP1/RTP2 | `smil:rtp1HD.smil` and `smil:rtp2.smil` | The site's own RTP1/RTP2 HLS is FairPlay and the DASH is Widevine. The app plays the Widevine DASH when the CDM is available; these older clear renditions are the fallback, health-checked so the app shows "This channel is not available right now" instead of a blank player. |
 | On-demand catalogue | `https://www.rtp.pt/play/programas` and `/play/programas/<category>/canal` | Listings are server-rendered cards, one per episode (`/play/p<id>/e<epid>/<slug>`). The programme name comes from the slug, and each programme appears once even when two seasons use different p-ids. |
 | Search | `https://www.rtp.pt/play/pesquisa?q=<query>` | The site's own search page, with a Programas and an Episódios section. Both are programme cards to the app; `/play/bg_l_s/` returns page 2 onwards, keyed by the query and the page's `last_id`, up to the site's ten pages. |
 | Programme and episodes | `https://www.rtp.pt/play/p<id>/<slug>` | `<h1>`, description, image, the season `<select>` and the current season's episode cards. `/play/bg_l_ep/` returns the next page, keyed by the page's `last_id`. Radio pages use podcast cards with their own titles and dates. |
@@ -212,8 +217,8 @@ season's first page of episodes; "Load older episodes" follows the page's
 `last_id` for the next page, so a daily news archive is reachable without a
 mouse. The count says how many episodes are loaded and, when RTP publishes it,
 the real total, for example "Showing 12 of 327 episodes". Clear video goes
-through the same hls.js player, and a radio episode is a plain MP3 in the same
-video element. On demand, A pauses or resumes, Left/Right seek back ten or
+through hls.js, a protected DASH episode through shaka-player and Widevine, and
+a radio episode is a plain MP3 in the same video element. On demand, A pauses or resumes, Left/Right seek back ten or
 forward thirty seconds, and Y toggles the info overlay, which hides itself
 after four seconds while playing and stays up while paused. The position is
 saved every five seconds and at once on pause and on leaving; at 90% the
@@ -224,12 +229,21 @@ pages also carry older, commented-out configs and a later block must not
 override the one being played. Stream URLs must be https on `rtp.pt`, and the
 last check before playback refuses anything else.
 
-An episode marked `drm: true` (or carrying `fps` / `drm-dash` URLs) is not
-attempted. The player says "This one needs protected playback, not supported
-yet" and B returns to the programme. The 2026-11-29 measurement of 23 video
-episodes found 7 clear (news and a few kids/sport items) and 16 protected
-(most series, films, docs and premium sport); radio episodes were clear MP3.
-That is RTP's choice of DRM, not something this app bundles or bypasses.
+An episode marked `drm: true` with a `dash` URL is Widevine: the player hands
+it to shaka-player with RTP's own DRMtoday licence request. That request is the
+same one the site's player sends: a POST to
+`https://lic.drmtoday.com/license-proxy-widevine/cenc/` with the static
+`x-dt-custom-data` header, answered with JSON whose `license` field is the
+licence. It carries no account, session or per-asset token. The CDM is Google's,
+installed at first launch by castLabs' Electron for Content Security into the
+app profile (21 MB), not bundled here. While it installs, the player says
+"A preparar a reprodução protegida…" and retries; with stock Electron there is
+no CDM, and a FairPlay-only item has no Widevine rendition, so those keep the
+"protected playback not supported" message and B returns. The 2026-11-29
+measurement of 23 video episodes found 7 clear (news and a few kids/sport
+items) and 16 protected (most series, films, docs and premium sport); radio
+episodes were clear MP3. That is RTP's choice of DRM: the app asks for the same
+licence a browser does and does not bypass it.
 
 The app never bundles channels, programmes, logos, guide data or keys. It
 fetches once per screen and caches a list for ten minutes and the guide for
@@ -266,6 +280,10 @@ store image downloads that asset from a GitHub release, so:
 ## Licence
 
 The app is MIT (`LICENSE`, Couchdogs contributors). hls.js is Apache-2.0
-(`app/vendor/hls.js/LICENSE`). Quicksand Bold is SIL OFL 1.1
-(`app/vendor/Quicksand-OFL.txt`). The app is an unofficial client for RTP's
-public service; RTP's content and marks belong to RTP.
+(`app/vendor/hls.js/LICENSE`), shaka-player is Apache-2.0
+(`app/vendor/shaka-player/LICENSE`), and Quicksand Bold is SIL OFL 1.1
+(`app/vendor/Quicksand-OFL.txt`). The Couchdogs image's Electron is castLabs'
+Electron for Content Security, under its own terms; Google's Widevine CDM is
+downloaded at first launch and is not distributed with the app. The app is an
+unofficial client for RTP's public service; RTP's content and marks belong to
+RTP.
