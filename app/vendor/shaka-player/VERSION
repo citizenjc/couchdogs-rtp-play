@@ -1,0 +1,7 @@
+shaka-player 4.16.5
+
+Vendored from the npm package shaka-player@4.16.5
+(registry.npmjs.org/shaka-player/-/shaka-player-4.16.5.tgz,
+sha512-NThX/mY2bJgu0v3RakKe9mKUS1dRAZJ4Qxroi9+3r1UoC55Vrux+iuyTybSA2kL/iXcN1vHSq9wxI3RyNLSxhQ==).
+dist/shaka-player.compiled.js sha256 e4f05718aa688c9fc9ae67babfc1b1d3d83f6dc54162a8772d80eef3fbb94c8f
+LICENSE sha256 fc864142db979a28a357eb25b5442a2b42f90118aa5fd9549d417559aa38b3f3
