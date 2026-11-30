@@ -128,6 +128,50 @@ const routes = require('./routes.js');
     await page.keyboard.press('ArrowDown');
     r.ok(!(await shown('#backchip')), 'a key press hides the chip for pad and keyboard users');
 
+    // The on-demand error message's back button names the action, "Voltar ao
+    // programa", and the longer label still fits and stays clear of both the
+    // console's corner badge and the clock.
+    const drm = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('.eprow')];
+        const row = rows[1];
+        if (!row) return null;
+        const rect = row.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    });
+    if (drm) {
+        await page.mouse.click(drm.x, drm.y);
+        await page.waitForSelector('#pmessage.show');
+        const back = await page.evaluate(() => {
+            const button = document.querySelector('#pmessage [data-paction="back"]');
+            const rect = button.getBoundingClientRect();
+            const unit = window.innerHeight / 1080;
+            // A 115.2 x 108 px corner block at the top right, like the one the
+            // console puts over the app for its menu badge.
+            const corner = { left: window.innerWidth - 115.2 * unit, top: 0,
+                right: window.innerWidth, bottom: 108 * unit };
+            const overlapsCorner = rect.left < corner.right && rect.right > corner.left &&
+                rect.top < corner.bottom && rect.bottom > corner.top;
+            const clock = document.getElementById('clock').getBoundingClientRect();
+            const overlapsClock = rect.left < clock.right && rect.right > clock.left &&
+                rect.top < clock.bottom && rect.bottom > clock.top;
+            return {
+                text: button.textContent.trim(),
+                fits: button.scrollWidth <= button.clientWidth + 1,
+                inside: rect.left >= 0 && rect.top >= 0 &&
+                    rect.right <= window.innerWidth && rect.bottom <= window.innerHeight,
+                overlapsCorner: overlapsCorner,
+                overlapsClock: overlapsClock
+            };
+        });
+        r.ok(back.text === 'Voltar ao programa', 'the player back button says "Voltar ao programa" (' + back.text + ')');
+        r.ok(back.fits, 'the longer label fits its button');
+        r.ok(back.inside, 'the back button is fully on screen');
+        r.ok(!back.overlapsCorner, 'the back button is clear of the top-right menu badge corner');
+        r.ok(!back.overlapsClock, 'the back button is clear of the clock');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.eprow');
+    }
+
     r.ok(page.errors.length === 0, 'no page errors ' + page.errors.join('|'));
     await browser.close();
     server.close();

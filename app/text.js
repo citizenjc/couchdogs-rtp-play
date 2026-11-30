@@ -35,7 +35,7 @@
 
         'back.live': 'Direto',
         'back.programmes': 'Programas',
-        'back.programme': 'Ao programa',
+        'back.programme': 'Voltar ao programa',
         'back.list': 'Voltar à lista',
         'back.back': 'Voltar',
 
