@@ -79,10 +79,18 @@ test('Zig Zag paths become stable keys', () => {
     assert.equal(RTP.keyForPath('/play/direto/antena1fado'), 'antena1fado');
 });
 
-test('RTP1 is marked DRM and keeps the site HLS URL', () => {
+test('RTP1 is marked DRM and keeps both the site HLS and DASH URLs', () => {
     const stream = RTP.parseStream(fixture('channel-rtp1.html'));
     assert.equal(stream.drm, true);
     assert.match(stream.hls, /^https:\/\/streaming-live\.rtp\.pt\/liverepeater\/smil:rtpClean1HD\.smil/);
+    assert.match(stream.dash, /^https:\/\/streaming-live\.rtp\.pt\/liverepeater\/rtpClean1HD\.smil\/manifest\.mpd/);
+});
+
+test('the last dash field wins when a channel page has decoys', () => {
+    const stream = RTP.parseStream(`
+        var p = { file: { dash: "https://example.invalid/decoy.mpd" } };
+        var q = { file: { dash: "https://streaming-live.rtp.pt/liverepeater/rtp1.smil/manifest.mpd?tk=1" } };`);
+    assert.equal(stream.dash, 'https://streaming-live.rtp.pt/liverepeater/rtp1.smil/manifest.mpd?tk=1');
 });
 
 test('RTP Memoria is clear', () => {

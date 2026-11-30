@@ -51,6 +51,7 @@
         'loading.episode': 'A carregar o episódio…',
         'loading.more': 'A carregar mais…',
         'loading.older': 'A carregar episódios mais antigos…',
+        'loading.protected': 'A preparar a reprodução protegida…',
 
         'error.channelsOffline': 'A lista de canais não respondeu. Verifique a rede e tente novamente.',
         'error.channelsChanged': 'A página da RTP Play mudou, por isso não foi possível ler a lista de canais. A aplicação precisa de uma atualização; tente novamente.',
@@ -73,7 +74,7 @@
         'error.channelUnavailable': 'Este canal não está disponível de momento',
         'error.channelUnavailableDetail': 'O fluxo da RTP não respondeu. Tente novamente ou escolha outro canal com B.',
         'error.protected': 'Este conteúdo precisa de reprodução protegida, ainda não suportada',
-        'error.protectedDetail': 'A RTP usa Widevine ou FairPlay neste episódio. Por agora, a aplicação reproduz os episódios livres.',
+        'error.protectedDetail': 'Este episódio usa um sistema de proteção que esta instalação da aplicação não consegue reproduzir.',
 
         'action.tryAgain': 'Tentar novamente',
         'action.back': 'Voltar',
@@ -114,7 +115,7 @@
         'od.all': 'Tudo',
         'od.emptyAll': 'Não há programas nesta categoria de momento.',
         'od.emptyLetter': 'Não há programas começados por {letter} nesta lista.',
-        'od.about': 'Programas da RTP Play. Um episódio protegido (DRM) avisa quando tenta reproduzi-lo; a aplicação reproduz os episódios livres.',
+        'od.about': 'Programas da RTP Play. Os episódios protegidos com Widevine reproduzem-se quando esta instalação tem o módulo de proteção; os restantes avisam.',
         'od.showing': 'A mostrar {loaded} de {total} episódios',
         'od.showingCount': 'A mostrar {loaded} episódios',
         'od.available': '{total} episódios disponíveis',

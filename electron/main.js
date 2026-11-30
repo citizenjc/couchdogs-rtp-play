@@ -7,6 +7,10 @@
 'use strict';
 
 const { app, BrowserWindow, ipcMain, session, net } = require('electron');
+// castLabs' Electron for Content Security adds `components`, which installs
+// Google's Widevine CDM at runtime (the store image uses that build). Stock
+// Electron has no such module, so protected items keep the existing message.
+const components = require('electron').components || null;
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const rtpFetch = require('./rtp-fetch.js');
@@ -32,6 +36,28 @@ const HEADERS = {
 const RTP_URLS = ['*://rtp.pt/*', '*://*.rtp.pt/*'];
 
 let win = null;
+let drmReady = null;
+
+// The CDM installs (or updates) on this call. On a first launch it downloads
+// 21 MB into the profile, so the window opens while that runs: the renderer
+// asks for this promise only when it has a protected stream to play.
+function startDrm() {
+    if (!components || typeof components.whenReady !== 'function') {
+        console.log('couchdogs: stock Electron, protected playback unavailable');
+        return Promise.resolve({ supported: false, ready: false });
+    }
+    if (!drmReady) {
+        drmReady = Promise.resolve(components.whenReady()).then(() => {
+            const status = typeof components.status === 'function' ? components.status() : {};
+            console.log('couchdogs: Widevine CDM ready', JSON.stringify(status));
+            return { supported: true, ready: true, status };
+        }).catch((error) => {
+            console.log('couchdogs: Widevine CDM unavailable:', String(error));
+            return { supported: true, ready: false, error: String(error) };
+        });
+    }
+    return drmReady;
+}
 
 function fetchText(url) {
     // A stalled connection must fail, not leave "Loading channels…" forever:
@@ -112,8 +138,12 @@ function fromApp(event) {
 
 app.whenReady().then(() => {
     session.defaultSession.setUserAgent(USER_AGENT);
-    session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
-        callback(false);
+    // EME asks for mediaKeySystem; grant that one and deny everything else.
+    session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+        callback(permission === 'mediaKeySystem');
+    });
+    session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+        return permission === 'mediaKeySystem';
     });
     session.defaultSession.webRequest.onBeforeSendHeaders(
         { urls: RTP_URLS }, addBrowserHeaders);
@@ -125,6 +155,11 @@ app.whenReady().then(() => {
         return fetchText(url);
     });
 
+    ipcMain.handle('drm:ready', (event) => {
+        if (!fromApp(event)) throw new Error('couchdogs: refusing IPC from a foreign frame');
+        return startDrm();
+    });
+
     // The controller's Back at the top level ends the app, which is how the
     // Couchdogs runner returns to its Home screen.
     ipcMain.handle('app:quit', (event) => {
@@ -133,6 +168,7 @@ app.whenReady().then(() => {
         else app.quit();
     });
 
+    startDrm();
     createWindow();
 
     app.on('activate', () => {

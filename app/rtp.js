@@ -273,8 +273,14 @@
             if (fields.length) hls = /"([^"]+)"/.exec(fields[fields.length - 1])[1];
         }
         var streamUrl = hls ? hls.replace(/\\\//g, '/') : '';
+        // RTP1/RTP2 carry the Widevine DASH next to the FairPlay HLS. The page
+        // has decoys too, so take the last dash field, as with hls_url.
+        var dashFields = text.match(/\bdash\s*:\s*"([^"]+)"/g) || [];
+        var dash = dashFields.length ? /"([^"]+)"/.exec(dashFields[dashFields.length - 1])[1] : '';
+        dash = dash ? dash.replace(/\\\//g, '/') : '';
         return {
             hls: isStreamUrl(streamUrl) ? streamUrl : '',
+            dash: isStreamUrl(dash) ? dash : '',
             drm: /\bdrm\s*:\s*true/.test(text)
         };
     }

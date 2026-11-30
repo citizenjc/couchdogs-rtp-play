@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https:; media-src https: blob:; connect-src 'self' https://*.rtp.pt; style-src 'self' 'unsafe-inline'; worker-src blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https:; media-src https: blob:; connect-src 'self' https://*.rtp.pt https://lic.drmtoday.com; style-src 'self' 'unsafe-inline'; worker-src blob:">
 <title>RTP Play</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -54,7 +54,9 @@
 </section>
 
 <script src="vendor/hls.js/hls.min.js"></script>
+<script src="vendor/shaka-player/shaka-player.compiled.js"></script>
 <script src="rtp.js"></script>
+<script src="drm.js"></script>
 <script src="text.js"></script>
 <script src="local.js"></script>
 <script src="renderer.js"></script>

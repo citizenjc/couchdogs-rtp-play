@@ -113,6 +113,7 @@
         guideCache: new Map(),
         guidePending: new Map(),
         hls: null,
+        shaka: null,
         directMedia: false,
         videoStarted: false,
         overlay: false,
@@ -2380,10 +2381,10 @@
         stopPlayback();
         clearFocus();
 
-        resolveStream(channel).then(function (url) {
+        resolveStream(channel).then(function (plan) {
             if (token !== state.playerToken) return;
-            if (!url) { unavailable(); return; }
-            playUrl(url, token);
+            if (!plan) { unavailable(); return; }
+            playPlan(plan, token);
         }).catch(function () {
             if (token === state.playerToken) unavailable();
         });
@@ -2391,17 +2392,28 @@
 
     function resolveStream(channel) {
         var legacy = RTP.legacyUrl(channel.key);
-        if (legacy) {
+        function fromLegacy() {
+            if (!legacy) return Promise.resolve(null);
             return healthyLegacy(legacy).then(function (ok) {
-                return ok && RTP.isStreamUrl(legacy) ? legacy : null;
+                return ok && RTP.isStreamUrl(legacy) ? { kind: 'hls', url: legacy } : null;
             });
         }
+        // RTP1/RTP2 carry both a FairPlay HLS and a Widevine DASH. The page's
+        // DASH is preferred; the older clear rendition is the fallback when
+        // the CDM is missing or refuses it.
         return bridge.get(RTP.channelUrl(channel)).then(function (html) {
-            var stream = RTP.parseStream(html);
-            // The site's RTP1/RTP2 HLS is FairPlay; their DASH is Widevine.
-            // This app does not do DRM, so it does not offer them here.
-            if (stream.drm || !stream.hls || !RTP.isStreamUrl(stream.hls)) return null;
-            return stream.hls;
+            var plan = DRM.plan(RTP.parseStream(html));
+            if (plan.kind !== 'none' && plan.kind !== 'protected') {
+                // A bridge without drmReady is the browser preview's fake one:
+                // no CDM there, so the clear rendition is the honest choice.
+                if (plan.kind === 'dash' && !bridge.drmReady) {
+                    return fromLegacy().then(function (fallback) { return fallback || plan; });
+                }
+                return plan;
+            }
+            return fromLegacy();
+        }).catch(function () {
+            return fromLegacy();
         });
     }
 
@@ -2412,6 +2424,111 @@
             if (/EXT-X-KEY:[^\n]*(SAMPLE-AES|com\.apple\.streamingkeydelivery)/i.test(playlist)) return false;
             return true;
         }).catch(function () { return false; });
+    }
+
+    function playPlan(plan, token) {
+        if (!plan || plan.kind === 'none') {
+            if (state.playerKind === 'ondemand') episodeUnavailable();
+            else unavailable();
+            return;
+        }
+        if (plan.kind === 'protected') { protectedPlayback(); return; }
+        if (plan.kind === 'dash') { playDash(plan.url, token); return; }
+        playUrl(plan.url, token);
+    }
+
+    function armResume() {
+        if (state.playerKind !== 'ondemand') return;
+        var video = els.video;
+        if (resumeHandler) video.removeEventListener('loadedmetadata', resumeHandler);
+        resumeHandler = function () { applyResume(); };
+        video.addEventListener('loadedmetadata', resumeHandler);
+    }
+
+    // RTP1/RTP2's older clear HLS still answers. If the CDM is missing or the
+    // DASH fails, keep the channel watchable instead of a dead end.
+    function playLegacyFallback(token) {
+        var channel = state.playerChannel;
+        var legacy = state.playerKind === 'live' && channel && RTP.legacyUrl(channel.key);
+        if (!legacy) return false;
+        healthyLegacy(legacy).then(function (ok) {
+            if (token !== state.playerToken) return;
+            if (ok && RTP.isStreamUrl(legacy)) {
+                stopPlayback();
+                hideMessage();
+                playUrl(legacy, token);
+            } else {
+                unavailable();
+            }
+        });
+        return true;
+    }
+
+    // Protected playback: wait for the CDM (the first launch downloads it),
+    // then hand the DASH manifest to shaka-player with RTP's licence request.
+    function playDash(url, token) {
+        if (!RTP.isStreamUrl(url)) {
+            showMessage(T('error.streamHost'), {
+                retry: false,
+                backText: state.playerKind === 'ondemand' ? T('back.programme') : T('back.back')
+            });
+            messageHints();
+            return;
+        }
+        // A live DASH has no timeshift here.
+        if (state.playerDvr) {
+            state.playerDvr = false;
+            renderPlayerControls();
+            playerHints();
+        }
+        armResume();
+        showMessage(T('loading.protected'), {
+            retry: false,
+            backText: state.playerKind === 'ondemand' ? T('back.programme') : T('back.back')
+        });
+        messageHints();
+        var ready = bridge.drmReady ? bridge.drmReady() : Promise.resolve({ supported: false });
+        ready.then(function (status) {
+            if (token !== state.playerToken) return;
+            if (!status || !status.supported || !status.ready ||
+                    !window.DRM || !DRM.supported(window.shaka)) {
+                if (!playLegacyFallback(token)) protectedPlayback();
+                return;
+            }
+            hideMessage();
+            playerHints();
+            setOverlay(true);
+            if (state.playerKind === 'ondemand') renderPlayerOverlay();
+            var player = new window.shaka.Player();
+            state.shaka = player;
+            DRM.configure(window.shaka, player);
+            player.addEventListener('error', function (event) {
+                if (token !== state.playerToken) return;
+                var detail = event && event.detail;
+                var drmError = detail && window.shaka.util && window.shaka.util.Error &&
+                    detail.category === window.shaka.util.Error.Category.DRM;
+                if (playLegacyFallback(token)) return;
+                if (drmError) protectedPlayback();
+                else if (state.playerKind === 'ondemand') episodeUnavailable();
+                else unavailable();
+            });
+            player.attach(els.video).then(function () {
+                if (token !== state.playerToken) return null;
+                return player.load(url);
+            }).then(function () {
+                if (token !== state.playerToken) return;
+                els.video.play().catch(function () { /* a key press got us here */ });
+                setTimeout(applyResume, 0);
+            }).catch(function () {
+                if (token !== state.playerToken) return;
+                if (playLegacyFallback(token)) return;
+                if (state.playerKind === 'ondemand') episodeUnavailable();
+                else unavailable();
+            });
+        }).catch(function () {
+            if (token !== state.playerToken) return;
+            if (!playLegacyFallback(token)) protectedPlayback();
+        });
     }
 
     function playUrl(url, token) {
@@ -2434,11 +2551,7 @@
         }
         // An episode watched part way resumes once its length is known. The
         // listener is one per playback and is dropped by stopPlayback.
-        if (state.playerKind === 'ondemand') {
-            if (resumeHandler) video.removeEventListener('loadedmetadata', resumeHandler);
-            resumeHandler = function () { applyResume(); };
-            video.addEventListener('loadedmetadata', resumeHandler);
-        }
+        armResume();
         // Radio episodes are plain MP3 and a stray MP4 is a file too: give any
         // non-playlist URL to the video element, which plays both.
         if (url.indexOf('.m3u8') < 0) {
@@ -2490,6 +2603,10 @@
         if (state.hls) {
             state.hls.destroy();
             state.hls = null;
+        }
+        if (state.shaka) {
+            try { state.shaka.destroy(); } catch (e) { /* nothing playing */ }
+            state.shaka = null;
         }
         try {
             els.video.pause();
@@ -2719,7 +2836,7 @@
         stopPlayback();
         showMessage(T('error.protected'), {
             retry: false,
-            backText: T('back.programme'),
+            backText: state.playerKind === 'ondemand' ? T('back.programme') : T('back.back'),
             detail: T('error.protectedDetail')
         });
         messageHints();
@@ -2790,7 +2907,8 @@
                 fromGuide: !!options.fromGuide,
                 mediaType: episode.mediaType
             };
-            if (episode.drm) { protectedPlayback(); return; }
+            var plan = DRM.plan(episode);
+            if (plan.kind === 'protected') { protectedPlayback(); return; }
             if (episode.hostBlocked) {
                 showMessage(T('error.streamHost'), {
                     retry: false,
@@ -2800,17 +2918,12 @@
                 messageHints();
                 return;
             }
-            if (!episode.hls) { episodeUnavailable(); return; }
-            if (!RTP.isStreamUrl(episode.hls)) {
-                showMessage(T('error.streamHost'), { retry: false, backText: T('back.programme') });
-                messageHints();
-                return;
-            }
+            if (plan.kind === 'none') { episodeUnavailable(); return; }
             hideMessage();
             playerHints();
             setOverlay(true);
             renderPlayerOverlay();
-            playUrl(episode.hls, token);
+            playPlan(plan, token);
         }).catch(function () {
             if (token === state.playerToken && state.screen === 'player' && state.playerKind === 'ondemand') {
                 episodeUnavailable();
