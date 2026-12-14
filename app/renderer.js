@@ -473,11 +473,14 @@
             next = scanDirection(current, column, direction, true);
             if (!next && direction === 'down' && state.screen === 'ondemand') maybeLoadMore();
         } else {
-            // Prefer a region that lies directly above or below this item.
-            // Only when none overlaps it may a vertical move fall back to the
-            // nearest region, so the tab row cannot steal a move back into a
-            // list that sits beside it.
-            next = scanDirection(current, others, direction, true);
+            // Content regions come before the tab row: a move back up (or
+            // down) must reach the list it came from even when the tabs score
+            // nearer, or that list becomes unreachable. A region that lies
+            // directly above or below comes first, then the nearest one.
+            var content = others.filter(function (node) { return regionOf(node) !== 'nav'; });
+            next = scanDirection(current, content, direction, true);
+            if (!next && !horizontal) next = scanDirection(current, content, direction, false);
+            if (!next) next = scanDirection(current, others, direction, true);
             if (!next && !horizontal) next = scanDirection(current, others, direction, false);
         }
         if (!next) return;
