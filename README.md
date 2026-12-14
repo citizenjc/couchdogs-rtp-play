@@ -126,7 +126,7 @@ through a fake bridge that answers from the fixtures. A tap is driven as an X
 mouse click, because that is what the TV sends for a touch:
 
 ```bash
-for c in back-chip tabs focus-clip paging guide az scroll-focus search favourites seen seek; do node scripts/browser/$c.js; done
+for c in back-chip tabs focus-return focus-clip paging guide az scroll-focus search favourites seen seek; do node scripts/browser/$c.js; done
 SMOOTH=1 node scripts/browser/focus-clip.js   # with smooth scrolling on
 REQUEST_COUNTER=/tmp/n node scripts/browser/live-coverage.js Palco Saúde   # real rtp.pt, a few dozen requests
 ```

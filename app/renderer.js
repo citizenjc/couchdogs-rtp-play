@@ -473,7 +473,11 @@
             next = scanDirection(current, column, direction, true);
             if (!next && direction === 'down' && state.screen === 'ondemand') maybeLoadMore();
         } else {
-            next = scanDirection(current, others, direction, horizontal);
+            // Prefer a region that lies directly above or below this item.
+            // Only when none overlaps it may a vertical move fall back to the
+            // nearest region, so the tab row cannot steal a move back into a
+            // list that sits beside it.
+            next = scanDirection(current, others, direction, true);
             if (!next && !horizontal) next = scanDirection(current, others, direction, false);
         }
         if (!next) return;
