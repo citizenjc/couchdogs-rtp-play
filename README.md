@@ -54,7 +54,11 @@ crosses to the region next to it and lands on the item nearest the one it
 came from, or on the item last focused in that region. Horizontal moves only
 cross into a region whose vertical span overlaps the current item, so a
 right press from a card does not jump into the letter row. Vertical moves may
-fall back to the nearest region above or below.
+fall back to the nearest region above or below. Overlapping spans come before
+centre distance: a full-width episode row overlaps a season chip above it and
+the buttons below it, so Up from the first episode reaches the season chips and
+Down from a chip returns to the episodes. Choosing a season loads its episodes
+and puts focus on the first one.
 
 The Guide follows that model directly: days across the top (Left and Right on
 a day change it, and so do LT/RT, or [ and ], from anywhere), channels down the
@@ -126,7 +130,7 @@ through a fake bridge that answers from the fixtures. A tap is driven as an X
 mouse click, because that is what the TV sends for a touch:
 
 ```bash
-for c in back-chip tabs focus-return focus-clip paging guide az scroll-focus search favourites seen seek; do node scripts/browser/$c.js; done
+for c in back-chip tabs focus-return focus-clip season-focus paging guide az scroll-focus search favourites seen seek; do node scripts/browser/$c.js; done
 SMOOTH=1 node scripts/browser/focus-clip.js   # with smooth scrolling on
 REQUEST_COUNTER=/tmp/n node scripts/browser/live-coverage.js Palco Saúde   # real rtp.pt, a few dozen requests
 ```
