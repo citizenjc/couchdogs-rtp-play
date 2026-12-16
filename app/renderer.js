@@ -139,7 +139,7 @@
             programmeKey: '',
             episodeKey: '',
             focusCat: '',
-            focusSeason: '',
+            focusFirstEpisode: false,
             focusMore: false,
             focusEpisode: '',
             moreBusy: false,
@@ -299,6 +299,20 @@
         return node && node.dataset && node.dataset.region ? node.dataset.region : 'main';
     }
 
+    // Distance along the axis perpendicular to a move. Overlapping spans have
+    // no gap: a full-width episode row overlaps a narrow chip even when their
+    // centres are far apart, and overlap must beat centre distance.
+    function crossGap(from, rect, horizontal) {
+        if (horizontal) {
+            if (rect.top >= from.bottom) return rect.top - from.bottom;
+            if (from.top >= rect.bottom) return from.top - rect.bottom;
+            return 0;
+        }
+        if (rect.left >= from.right) return rect.left - from.right;
+        if (from.left >= rect.right) return from.left - rect.right;
+        return 0;
+    }
+
     function directionalInfo(from, rect, direction) {
         var fx = from.left + from.width / 2;
         var fy = from.top + from.height / 2;
@@ -307,22 +321,26 @@
         var primary;
         var secondary;
         var cross;
-        if (direction === 'left') {
-            if (dx > -2) return null;
-            primary = -dx; secondary = Math.abs(dy);
+        if (direction === 'left' || direction === 'right') {
+            if (direction === 'left') {
+                if (dx > -2) return null;
+                primary = -dx;
+            } else {
+                if (dx < 2) return null;
+                primary = dx;
+            }
             cross = from.top < rect.bottom && from.bottom > rect.top;
-        } else if (direction === 'right') {
-            if (dx < 2) return null;
-            primary = dx; secondary = Math.abs(dy);
-            cross = from.top < rect.bottom && from.bottom > rect.top;
-        } else if (direction === 'up') {
-            if (dy > -2) return null;
-            primary = -dy; secondary = Math.abs(dx);
-            cross = from.left < rect.right && from.right > rect.left;
+            secondary = cross ? 0 : crossGap(from, rect, true);
         } else {
-            if (dy < 2) return null;
-            primary = dy; secondary = Math.abs(dx);
+            if (direction === 'up') {
+                if (dy > -2) return null;
+                primary = -dy;
+            } else {
+                if (dy < 2) return null;
+                primary = dy;
+            }
             cross = from.left < rect.right && from.right > rect.left;
+            secondary = cross ? 0 : crossGap(from, rect, false);
         }
         return { primary: primary, secondary: secondary, cross: cross, score: primary + secondary * 1.8 };
     }
@@ -363,9 +381,7 @@
         var bestCross = Infinity;
         members.forEach(function (node) {
             var rect = node.getBoundingClientRect();
-            var cross = (direction === 'left' || direction === 'right')
-                ? Math.abs((rect.top + rect.height / 2) - (from.top + from.height / 2))
-                : Math.abs((rect.left + rect.width / 2) - (from.left + from.width / 2));
+            var cross = crossGap(from, rect, direction === 'left' || direction === 'right');
             if (cross < bestCross) { bestCross = cross; best = node; }
         });
         return best;
@@ -548,7 +564,7 @@
         if (node.dataset.odcat !== undefined) { selectOdCategory(node.dataset.odcat); return; }
         if (node.dataset.odletter !== undefined) { selectOdLetter(node.dataset.odletter); return; }
         if (node.dataset.odseason !== undefined) {
-            state.od.focusSeason = node.dataset.odseason;
+            state.od.focusFirstEpisode = true;
             openProgramme(node.dataset.odseason);
             return;
         }
@@ -2247,14 +2263,14 @@
             findByData('[data-odeepisode]', 'odeepisode', state.od.episodeKey);
         var newRow = state.od.focusEpisode &&
             findByData('[data-odeepisode]', 'odeepisode', state.od.focusEpisode);
-        var seasonChip = state.od.focusSeason &&
-            findByData('[data-odseason]', 'odseason', state.od.focusSeason);
+        var firstRow = els.view.querySelector('[data-odeepisode]');
+        var firstFromSeason = state.od.focusFirstEpisode && firstRow;
         var moreTile = state.od.focusMore && els.view.querySelector('[data-odmore]');
-        setFocus(newRow || keep || seasonChip || moreTile ||
-            els.view.querySelector('[data-odeepisode]') ||
+        setFocus(newRow || firstFromSeason || keep || moreTile ||
+            firstRow ||
             els.view.querySelector('[data-odmore]') ||
             els.view.querySelector('[data-action="odback"]') || firstFocus(), false);
-        state.od.focusSeason = '';
+        state.od.focusFirstEpisode = false;
         state.od.focusEpisode = '';
         state.od.focusMore = false;
     }
